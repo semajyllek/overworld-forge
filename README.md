@@ -33,10 +33,16 @@ python3 -m http.server 8765
 | S | Stamp features. Click places, drag moves, right-click removes, Alt keeps trees |
 | E | Erase features, cover, pixels, or back to sea |
 | P / I | Pixel pencil and eyedropper. Right-click restores the generated art |
+| T | Labels: click to write, click a label to edit, drag to move, right-click to delete |
 | G, 0, [ ] | Grid, fit to view, brush size |
+| ? | Shortcut help |
 | Ctrl/⌘+Z | Undo. Add Shift to redo |
 
 **Grow biomes on land** runs the generator's climate, mountain, river and feature passes on any shape you drew.
+
+**Place names.** Every generated world invents its own language and uses it to name continents (gold), seas, towns and dungeons. Labels are drawn in a hand-made 5×7 pixel font and placed so they never cover a sprite. **Name everything** re-rolls the language, and the Text tool lets you write your own.
+
+**Share a world.** The address bar always holds the seed and settings. **Copy world link** gives you a URL that regenerates the same world (hand edits aren't included; use **File → Save** for those).
 
 ## Architecture
 
@@ -52,6 +58,9 @@ python3 -m http.server 8765
   - noise-warped upsampling;
   - terrain-scored feature placement.
 - `js/sprites.js`: original hand-authored feature sprites, outlined automatically.
+- `js/labels.js`: the pixel font, label rendering, and the per-world name generator.
+- `js/worker.js`: runs generation and archetype thumbnails in a background thread, so large worlds don't freeze the UI.
+- `js/icons.js`: the 11×11 pixel-art tool icons.
 - `js/palette.js`: three themes (Classic, Ruin, Twilight).
 
 The reference screenshots were used only to measure palettes and proportions: land is about 25–35% of these maps, and mountains and bare dirt are roughly 35–50% of the land. No game art is copied.

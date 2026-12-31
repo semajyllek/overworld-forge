@@ -40,18 +40,20 @@
 
 <main>
   <aside id="tools" aria-label="Tools">
-    <button class="tool" data-tool="pan" title="Pan (H / hold Space)"><i>✥</i><em>H</em></button>
-    <button class="tool" data-tool="brush" title="Brush terrain (B)"><i>●</i><em>B</em></button>
-    <button class="tool" data-tool="lasso" title="Lasso landmass (L)"><i>◌</i><em>L</em></button>
-    <button class="tool" data-tool="fill" title="Fill region (F)"><i>▧</i><em>F</em></button>
-    <button class="tool" data-tool="naturalize" title="Naturalize: roughen edges organically (N)"><i>≈</i><em>N</em></button>
-    <button class="tool" data-tool="stamp" title="Place feature (S)"><i>♜</i><em>S</em></button>
-    <button class="tool" data-tool="erase" title="Erase (E)"><i>✕</i><em>E</em></button>
-    <button class="tool" data-tool="pixel" title="Pixel pencil (P)"><i>▪</i><em>P</em></button>
-    <button class="tool" data-tool="pick" title="Eyedropper (I)"><i>⌖</i><em>I</em></button>
+    <button class="tool" data-tool="pan" data-ico="pan" title="Pan (H / hold Space)"><i></i><em>H</em></button>
+    <button class="tool" data-tool="brush" data-ico="brush" title="Brush terrain (B)"><i></i><em>B</em></button>
+    <button class="tool" data-tool="lasso" data-ico="lasso" title="Lasso landmass (L)"><i></i><em>L</em></button>
+    <button class="tool" data-tool="fill" data-ico="fill" title="Fill region (F)"><i></i><em>F</em></button>
+    <button class="tool" data-tool="naturalize" data-ico="naturalize" title="Naturalize: roughen edges organically (N)"><i></i><em>N</em></button>
+    <button class="tool" data-tool="stamp" data-ico="stamp" title="Place feature (S)"><i></i><em>S</em></button>
+    <button class="tool" data-tool="erase" data-ico="erase" title="Erase (E)"><i></i><em>E</em></button>
+    <button class="tool" data-tool="pixel" data-ico="pixel" title="Pixel pencil (P)"><i></i><em>P</em></button>
+    <button class="tool" data-tool="pick" data-ico="pick" title="Eyedropper (I)"><i></i><em>I</em></button>
+    <button class="tool" data-tool="text" data-ico="text" title="Labels &amp; names (T)"><i></i><em>T</em></button>
     <div class="toolsep"></div>
-    <button class="tool small" id="gridBtn" title="Tile grid (G)"><i>#</i><em>G</em></button>
-    <button class="tool small" id="fitBtn" title="Fit map (0)"><i>⤢</i><em>0</em></button>
+    <button class="tool small" id="gridBtn" data-ico="grid" title="Tile grid (G)"><i></i><em>G</em></button>
+    <button class="tool small" id="fitBtn" data-ico="fit" title="Fit map (0)"><i></i><em>0</em></button>
+    <button class="tool small" id="helpBtn" data-ico="help" title="Shortcuts &amp; help (?)"><i></i><em>?</em></button>
   </aside>
 
   <section id="stage">
@@ -59,6 +61,7 @@
     <div id="busy" hidden><span>FORGING WORLD</span></div>
     <canvas id="minimap" title="Click or drag to navigate"></canvas>
     <div id="toast" hidden></div>
+    <input id="lblEdit" type="text" spellcheck="false" autocomplete="off" maxlength="32" hidden>
   </section>
 
   <aside id="panel">
@@ -79,6 +82,7 @@
       <label class="slider"><span>Frost</span><input id="sCold" type="range" min="0" max="20" value="10"><output></output></label>
       <div class="row checks">
         <label class="check"><input type="checkbox" id="cAutumn" checked><span>Autumn woods</span></label>
+        <label class="check"><input type="checkbox" id="cNames" checked><span>Place names</span></label>
       </div>
       <h2>Map size</h2>
       <div class="seg" id="sizeSeg">
@@ -88,6 +92,7 @@
         <button data-size="2560x1920">XL</button>
       </div>
       <button class="big" id="genBtn">Forge world <kbd>R</kbd></button>
+      <button class="wide linkbtn" id="shareBtn" title="Copy a link that regenerates this exact world"><i data-ico="link"></i>Copy world link</button>
       <p class="hint">Every world is fully editable — switch to <b>Craft</b> to repaint coasts, move towns, or touch up single pixels.</p>
     </div>
 
@@ -119,6 +124,22 @@
         <h2>Features</h2>
         <div id="featureGrid"></div>
       </div>
+      <div id="ctx-text" hidden>
+        <h2>Labels</h2>
+        <div class="seg" id="lblStyleSeg">
+          <button data-style="white" class="on">White</button>
+          <button data-style="gold">Gold</button>
+          <button data-style="sea">Sea</button>
+          <button data-style="red">Red</button>
+        </div>
+        <div class="seg" id="lblSizeSeg" style="margin-top:8px">
+          <button data-size="1" class="on">Small</button>
+          <button data-size="2">Large</button>
+        </div>
+        <p class="hint">Click empty map to write · click a label to edit · drag to move · right-click to delete.</p>
+        <button class="wide" id="renameBtn" title="Invent a fresh language and name every continent, sea, town and dungeon">Name everything</button>
+        <button class="wide" id="clearLblBtn">Remove all labels</button>
+      </div>
       <div id="ctx-pixel" hidden>
         <h2>Pixel colour</h2>
         <div class="row"><input type="color" id="pixColor" value="#f8e060"><span class="hint mono" id="pixHex">#f8e060</span></div>
@@ -132,6 +153,7 @@
       <button class="wide" id="clearFeatBtn">Remove all features</button>
     </div>
     <div class="legend">
+      <label class="check"><input type="checkbox" id="cLabels" checked><span>Show labels</span></label>
       <label class="check"><input type="checkbox" id="cCliffs" checked><span>Cliff edges</span></label>
     </div>
   </aside>
@@ -146,7 +168,55 @@
   <span id="stHint">Scroll to zoom · Space+drag to pan</span>
 </footer>
 
+<div id="help" hidden role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+  <div class="helpbox">
+    <button class="close" id="helpClose" title="Close (Esc)">✕</button>
+    <h2 id="helpTitle">How to forge a world</h2>
+    <div class="helpcols">
+      <div>
+        <h3>Forge</h3>
+        <p>Pick an archetype, tweak the sliders, press <kbd>R</kbd>. Same seed + settings = same world, so <b>Copy world link</b> shares it.</p>
+        <h3>Craft</h3>
+        <p><b>Lasso</b> a coastline, then <b>Grow biomes on land</b> to fill it with mountains, rivers and towns. <b>Naturalize</b> roughens anything that looks too perfect.</p>
+        <h3>View</h3>
+        <table>
+          <tr><td><kbd>Scroll</kbd></td><td>Zoom</td></tr>
+          <tr><td><kbd>Space</kbd>+drag</td><td>Pan</td></tr>
+          <tr><td><kbd>0</kbd> / <kbd>1</kbd></td><td>Fit / 100%</td></tr>
+          <tr><td><kbd>G</kbd></td><td>16px tile grid</td></tr>
+        </table>
+      </div>
+      <div>
+        <h3>Tools</h3>
+        <table>
+          <tr><td><kbd>B</kbd></td><td>Brush · right-click = sea / clear</td></tr>
+          <tr><td><kbd>L</kbd></td><td>Lasso landmass</td></tr>
+          <tr><td><kbd>F</kbd></td><td>Fill region</td></tr>
+          <tr><td><kbd>N</kbd></td><td>Naturalize edges</td></tr>
+          <tr><td><kbd>S</kbd></td><td>Features · drag moves</td></tr>
+          <tr><td><kbd>T</kbd></td><td>Labels &amp; names</td></tr>
+          <tr><td><kbd>E</kbd></td><td>Erase</td></tr>
+          <tr><td><kbd>P</kbd> / <kbd>I</kbd></td><td>Pixel pencil / eyedropper</td></tr>
+          <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>Brush size</td></tr>
+          <tr><td><kbd>⌘/Ctrl Z</kbd></td><td>Undo (+Shift redo)</td></tr>
+          <tr><td><kbd>⌘/Ctrl S</kbd></td><td>Save map</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
 <input type="file" id="fileIn" accept=".json,application/json" hidden>
 <script type="module" src="js/main.js"></script>
+<script>
+  // If modules fail to start (e.g. a half-cached update), offer a reload instead of a blank app.
+  setTimeout(function () {
+    if (window.__forgeReady) return;
+    var d = document.createElement('div');
+    d.id = 'stale';
+    d.innerHTML = '<b>Overworld Forge didn’t start.</b> A fresh copy usually fixes it. <button onclick="location.reload()">Reload</button>';
+    document.body.appendChild(d);
+  }, 6000);
+</script>
 </body>
 </html>

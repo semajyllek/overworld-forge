@@ -17,7 +17,8 @@
 import { mulberry32, fbm, ridged, vnoise, hash2 } from './rng.js';
 import { World } from './world.js';
 import { G, C } from './palette.js';
-import { SPRITES } from './sprites.js';
+import { SPRITES, spriteBounds } from './sprites.js';
+import { makeNamer, labelBounds, textWidth } from './labels.js';
 
 export const ARCHETYPES = {
   classic: { label: 'Classic Realms', land: 0.31 },
@@ -835,6 +836,7 @@ export function generateWorld(W, H, opts = {}) {
   addLakes(world, cw, ch, land, info, rnd, seed, opts);
   const riverPix = drawRivers(world, info.rivers, seed);
   placeFeatures(world, cw, ch, land, info, riverPix, rnd, seed, opts);
+  if (opts.names !== false && (opts.features ?? 1) > 0) nameWorld(world, seed);
   world.meta.genMs = performance.now() - t0;
   return world;
 }
@@ -882,6 +884,82 @@ export function autoBiome(world, opts = {}) {
   if (opts.features) {
     world.objects = [];
     placeFeatures(world, cw, ch, land, info, riverPix, rnd, seed, opts);
+    if (opts.names !== false) nameWorld(world, seed);
   }
+  return world;
+}
+
+// ------------------------------------------------------------------
+// Naming: continents, seas, settlements and dungeons get labels in a
+// per-world invented language, placed so they never overlap sprites.
+// ------------------------------------------------------------------
+const NAMED = { castle: 'castle', city: 'town', town: 'town', village: 'town', igloo: 'town', tower: 'dungeon', shrine: 'dungeon', pyramid: 'dungeon', volcano: 'dungeon', portal: 'dungeon', ruins: 'dungeon', cave: 'dungeon' };
+export function nameWorld(world, seed, opts = {}) {
+  const W = world.w, H = world.h;
+  const namer = makeNamer(seed);
+  world.labels = [];
+  const boxes = world.objects.map(o => { const b = spriteBounds(o); return [b.x0 - 1, b.y0 - 1, b.x1 + 1, b.y1 + 1]; });
+  const hit = (b) => b.x0 < 3 || b.y0 < 3 || b.x1 > W - 3 || b.y1 > H - 3 ||
+    boxes.some(([a, c, d, e]) => b.x0 < d && b.x1 > a && b.y0 < e && b.y1 > c);
+  const tryPlace = (text, size, style, cands, obj) => {
+    for (const [x, y] of cands) {
+      const b = labelBounds({ text, x, y, size });
+      if (hit(b)) continue;
+      boxes.push([b.x0 - 2, b.y0 - 1, b.x1 + 2, b.y1 + 1]);
+      const l = world.addLabel(text, x, y, size, style);
+      if (obj) l.obj = obj.id;
+      return l;
+    }
+    return null;
+  };
+  const scale = Math.min(W, H) / 1152;
+
+  // continents & seas from a coarse land grid
+  const cs = 8, cw = Math.ceil(W / cs), ch = Math.ceil(H / cs);
+  const land = new Uint8Array(cw * ch);
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) land[y * cw + x] = world.ground[Math.min(H - 1, y * cs + 4) * W + Math.min(W - 1, x * cs + 4)] !== G.WATER ? 1 : 0;
+  const { comps } = components(land, cw, ch, 1);
+  const big = comps.filter(c => c.size * cs * cs > 26000 * scale * scale).sort((a, b) => b.size - a.size).slice(0, 7);
+  for (const c of big) {
+    const text = namer.land().toUpperCase();
+
+    // candidates: centroid, then a spiral of nearby land cells
+    const cands = [];
+    const px = (c.cx + 0.5) * cs, py = (c.cy + 0.5) * cs;
+    for (let r = 0; r < 120; r += 10) for (let a = 0; a < 6.28; a += r ? 0.8 : 7) {
+      const x = px + Math.cos(a) * r, y = py + Math.sin(a) * r * 0.7;
+      const cx = Math.floor(x / cs), cy = Math.floor(y / cs);
+      if (cx >= 0 && cy >= 0 && cx < cw && cy < ch && land[cy * cw + cx]) cands.push([x, y]);
+    }
+    tryPlace(text, 2, 'gold', cands) || tryPlace(text, 1, 'gold', cands);
+  }
+  const dSea = distField(land, cw, ch, false);
+  const seaCells = [];
+  const seaScore = (i) => Math.min(dSea[i], (i % cw), cw - 1 - (i % cw), (i / cw) | 0, ch - 1 - ((i / cw) | 0)) + dSea[i] * 0.3;
+  for (let i = 0; i < cw * ch; i++) if (!land[i] && dSea[i] >= 4) seaCells.push(i);
+  seaCells.sort((a, b) => seaScore(b) - seaScore(a));
+  const seas = [];
+  for (const i of seaCells) {
+    if (seas.length >= 3) break;
+    const x = (i % cw + 0.5) * cs, y = (((i / cw) | 0) + 0.5) * cs;
+    if (seas.some(([sx, sy]) => Math.hypot(sx - x, sy - y) < Math.min(W, H) * 0.35)) continue;
+    if (tryPlace(namer.sea().toUpperCase(), 1, 'sea', [[x, y], [x, y - 20], [x, y + 20]])) seas.push([x, y]);
+  }
+  // settlements first (most important), then dungeons
+  const order = world.objects.filter(o => NAMED[o.type]).sort((a, b) => (NAMED[a.type] === 'dungeon') - (NAMED[b.type] === 'dungeon'));
+  let caveN = 0;
+  for (const o of order) {
+    const kind = NAMED[o.type];
+    if (o.type === 'cave' || o.type === 'ruins') continue;
+    if (kind === 'dungeon' && (caveN++ % 3) === 2) continue;
+    const text = kind === 'castle' ? namer.castle() : kind === 'town' ? namer.town() : namer.dungeon(o.type);
+    const sp = SPRITES[o.type], tw = textWidth(text);
+    const cx = o.x, top = o.y - sp.ay, mid = top + sp.h / 2;
+    tryPlace(text, 1, kind === 'dungeon' ? 'red' : 'white', [
+      [cx, o.y + 6], [cx, top - 5], [cx + sp.w / 2 + tw / 2 + 4, mid], [cx - sp.w / 2 - tw / 2 - 4, mid],
+      [cx, o.y + 14], [cx, top - 13],
+    ], o);
+  }
+
   return world;
 }

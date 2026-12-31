@@ -8,6 +8,7 @@ export class World {
     this.cover = new Uint8Array(w * h);       // C.*
     this.paint = new Uint32Array(w * h);      // pixel overrides (0 = none)
     this.objects = [];                        // {id, type, x, y}  (x,y = sprite anchor: bottom-centre)
+    this.labels = [];                         // {id, text, x, y, size, style}  (x,y = centre)
     this.nextId = 1;
     this.seed = 1;
     this.meta = {};
@@ -21,8 +22,13 @@ export class World {
     this.objects.push(o);
     return o;
   }
+  addLabel(text, x, y, size = 1, style = 'white') {
+    const l = { id: this.nextId++, text, x: Math.round(x), y: Math.round(y), size, style };
+    this.labels.push(l);
+    return l;
+  }
   clear() {
-    this.ground.fill(G.WATER); this.cover.fill(C.NONE); this.paint.fill(0); this.objects = [];
+    this.ground.fill(G.WATER); this.cover.fill(C.NONE); this.paint.fill(0); this.objects = []; this.labels = [];
   }
 
   // Snapshot a rectangle of layers (for undo)
@@ -72,7 +78,8 @@ export function serialize(world, extra = {}) {
   return JSON.stringify({
     format: 'overworld-forge', v: 1, w: world.w, h: world.h, seed: world.seed,
     ground: rle(world.ground), cover: rle(world.cover), paint,
-    objects: world.objects.map(o => [o.type, o.x, o.y]), ...extra,
+    objects: world.objects.map(o => [o.type, o.x, o.y]),
+    labels: world.labels.map(l => [l.text, l.x, l.y, l.size, l.style, l.obj == null ? -1 : world.objects.findIndex(o => o.id === l.obj)]), ...extra,
   });
 }
 export function deserialize(text) {
@@ -84,5 +91,6 @@ export function deserialize(text) {
   w.cover = unrle(d.cover, d.w * d.h);
   for (let i = 0; i < d.paint.length; i += 2) w.paint[d.paint[i]] = d.paint[i + 1] >>> 0;
   for (const [t, x, y] of d.objects) w.addObject(t, x, y);
+  for (const [t, x, y, sz, st, oi] of d.labels || []) { const l = w.addLabel(t, x, y, sz, st); if (oi >= 0 && w.objects[oi]) l.obj = w.objects[oi].id; }
   return { world: w, data: d };
 }

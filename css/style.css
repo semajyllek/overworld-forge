@@ -107,20 +107,20 @@ kbd { font: 10px var(--head); border: 1px solid currentColor; padding: 0 4px; }
 .hint b { color: var(--fg); }
 .mono { font-family: var(--body); }
 
-.swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.swatches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .sw { background: #000; border: 2px solid #444; padding: 0; display: flex; flex-direction: column; justify-content: space-between; }
 .sw canvas { width: 100%; aspect-ratio: 1; display: block; image-rendering: pixelated; }
 .sw span { font: 9px var(--head); text-transform: uppercase; padding: 3px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sw:hover { border-color: #fff; }
 .sw.on { border-color: var(--acc); box-shadow: 3px 3px 0 var(--acc); }
 .sw.on span { background: var(--acc); color: #000; }
-.swatches.pix { grid-template-columns: repeat(8, 1fr); gap: 3px; margin-top: 8px; }
+.swatches.pix { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 3px; margin-top: 8px; }
 .swatches.pix button { aspect-ratio: 1; border: 2px solid #000; outline: 1px solid #444; padding: 0; }
 .swatches.pix button:hover { outline-color: #fff; }
 input[type=color] { width: 54px; height: 38px; border: var(--line); background: #000; padding: 2px; }
 
 #featureGrid h3 { font: 10px var(--head); color: var(--dim); text-transform: uppercase; letter-spacing: 1px; margin: 10px 0 6px; }
-.fgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.fgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .feat { background: #0d3a8a; border: 2px solid #444; padding: 6px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-height: 72px; }
 .feat canvas { margin: auto 0; }
 .feat.land { background: #0a6a12; }
@@ -140,3 +140,35 @@ input[type=color] { width: 54px; height: 38px; border: var(--line); background: 
 #stTime { color: var(--acc); }
 
 @media (max-width: 900px) { :root { --panel: 260px; } .logo span { display: none; } .mode { padding: 0 12px; font-size: 13px; } }
+
+/* ---------- pixel icons ---------- */
+.ico { width: 22px; height: 22px; image-rendering: pixelated; display: block; }
+.tool.on .ico, .tool:active .ico { filter: invert(1); }
+.tool.toggled .ico { filter: sepia(1) saturate(30) hue-rotate(5deg) brightness(1.1); }
+.linkbtn { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.linkbtn .ico { width: 16px; height: 16px; }
+.linkbtn:hover .ico { filter: invert(1); }
+
+/* ---------- label editor ---------- */
+#lblEdit { position: absolute; z-index: 20; transform: translate(-50%, -50%); min-width: 120px; background: #000; color: var(--acc); border: 2px solid var(--acc);
+  font: 700 14px var(--head); text-transform: uppercase; letter-spacing: 1px; padding: 4px 8px; box-shadow: 4px 4px 0 #000; text-align: center; }
+#lblEdit:focus { outline: none; }
+
+/* ---------- help ---------- */
+#help { position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,.78); display: grid; place-items: center; }
+.helpbox { position: relative; background: #000; border: var(--line); box-shadow: 8px 8px 0 var(--acc); padding: 22px 26px 26px; width: min(760px, 92vw); max-height: 88vh; overflow: auto; }
+.helpbox h2 { font: 700 20px var(--head); text-transform: uppercase; letter-spacing: 2px; margin: 0 0 14px; color: var(--acc); }
+.helpbox h3 { font: 700 12px var(--head); text-transform: uppercase; letter-spacing: 2px; margin: 16px 0 6px; border-bottom: 2px solid #fff; padding-bottom: 4px; }
+.helpbox p { margin: 0 0 8px; color: #ddd; }
+.helpbox b { color: #fff; }
+.helpcols { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.helpbox table { border-collapse: collapse; width: 100%; }
+.helpbox td { padding: 4px 0; border-bottom: 1px solid #333; vertical-align: top; }
+.helpbox td:first-child { width: 42%; white-space: nowrap; }
+.helpbox kbd { font-size: 11px; padding: 1px 5px; }
+.close { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; background: #000; border: var(--line); font-size: 16px; }
+.close:hover { background: #fff; color: #000; }
+@media (max-width: 700px) { .helpcols { grid-template-columns: 1fr; } }
+
+#stale { position: fixed; left: 50%; top: 70px; transform: translateX(-50%); z-index: 200; background: var(--acc); color: #000; padding: 12px 16px; font: 13px var(--body); box-shadow: 6px 6px 0 #fff; }
+#stale button { margin-left: 10px; background: #000; color: #fff; border: 0; padding: 6px 12px; font: 12px var(--head); }

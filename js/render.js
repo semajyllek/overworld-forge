@@ -4,6 +4,7 @@
 import { G, C } from './palette.js';
 import { hash2, hash2i, vnoise, BAYER4 } from './rng.js';
 import { SPRITES, spriteBounds } from './sprites.js';
+import { labelBounds, drawLabel } from './labels.js';
 
 const MARGIN = 26;           // influence radius of neighbourhood effects
 const DU = 10;               // chamfer unit (orthogonal step)
@@ -195,6 +196,14 @@ export function renderRect(world, pal, out, x0, y0, x1, y1, opts = {}) {
   for (let y = y0; y < y1; y++) {
     let i = y * W + x0;
     for (let x = x0; x < x1; x++, i++) if (paint[i]) out[i] = paint[i];
+  }
+
+  // ---------------- LABELS ----------------
+  if (opts.labels !== false && world.labels) {
+    for (const l of world.labels) {
+      const b = labelBounds(l);
+      if (b.x1 > x0 && b.x0 < x1 && b.y1 > y0 && b.y0 < y1) drawLabel(out, W, l, x0, y0, x1, y1);
+    }
   }
 }
 

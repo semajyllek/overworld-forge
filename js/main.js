@@ -2,7 +2,9 @@
 import { World, serialize, deserialize } from './world.js';
 import { compileTheme, THEME_NAMES, themeLabel, G, C, GROUND_INFO, COVER_INFO, toHex, rgb } from './palette.js';
 import { renderRect } from './render.js';
-import { generateWorld, autoBiome, ARCHETYPES } from './generate.js';
+import { generateWorld, autoBiome, nameWorld, ARCHETYPES } from './generate.js';
+import { labelBounds, textWidth, drawLabel } from './labels.js';
+import { iconCanvas } from './icons.js';
 import { SPRITES, SPRITE_META, SPRITE_KEYS, spriteBounds } from './sprites.js';
 import { vnoise, strToSeed } from './rng.js';
 
@@ -14,7 +16,8 @@ const S = {
   mode: 'forge', tool: 'pan', prevTool: 'brush',
   material: { kind: 'ground', id: G.GRASS },
   brush: 14, organic: true, erase: 'features', stamp: 'town', pix: rgb('#f8e060'),
-  grid: false, cliffs: true, theme: 'classic',
+  grid: false, cliffs: true, labels: true, theme: 'classic',
+  lblStyle: 'white', lblSize: 1,
   arch: 'classic', size: [1536, 1152],
   zoom: 1, ox: 0, oy: 0,
 };
@@ -29,8 +32,15 @@ let dirty = null;            // pending small dirty rect
 let strips = [];             // pending full-render strips
 let needDraw = true, rafId = 0;
 
+let lblBig, lblSmall, lblImgBig, lblImgSmall, labelsDirty = true;
 function setWorld(w) {
   world = w;
+  for (const k of ['big', 'small']) {
+    const c = document.createElement('canvas'); c.width = w.w; c.height = w.h;
+    const img = c.getContext('2d').createImageData(w.w, w.h);
+    if (k === 'big') { lblBig = c; lblImgBig = img; } else { lblSmall = c; lblImgSmall = img; }
+  }
+  labelsDirty = true;
   mapCanvas = document.createElement('canvas');
   mapCanvas.width = w.w; mapCanvas.height = w.h;
   mapCtx = mapCanvas.getContext('2d');
@@ -42,7 +52,7 @@ function setWorld(w) {
   fullRender();
 }
 function fullRender() {
-  strips = [];
+  strips = []; labelsDirty = true;
   const STRIP = 144;
   for (let y = 0; y < world.h; y += STRIP) strips.push([0, y, world.w, Math.min(world.h, y + STRIP)]);
   dirty = null;
@@ -66,13 +76,13 @@ function frame() {
   let changed = false;
   if (dirty) {
     const [x0, y0, x1, y1] = dirty; dirty = null;
-    renderRect(world, pal, out, x0, y0, x1, y1, { cliffs: S.cliffs });
+    renderRect(world, pal, out, x0, y0, x1, y1, { cliffs: S.cliffs, labels: false });
     mapCtx.putImageData(imgData, 0, 0, x0, y0, x1 - x0, y1 - y0);
     changed = true;
   }
   while (strips.length && performance.now() - t0 < 26) {
     const [x0, y0, x1, y1] = strips.shift();
-    renderRect(world, pal, out, x0, y0, x1, y1, { cliffs: S.cliffs });
+    renderRect(world, pal, out, x0, y0, x1, y1, { cliffs: S.cliffs, labels: false });
     mapCtx.putImageData(imgData, 0, 0, x0, y0, x1 - x0, y1 - y0);
     changed = true;
     if (!strips.length) {
@@ -80,6 +90,7 @@ function frame() {
       $('#busy').hidden = true;
     }
   }
+  if (labelsDirty) { rebuildLabels(); scheduleAutosave(); }
   if (changed) { clearTimeout(miniTimer); miniTimer = setTimeout(updateMiniBase, strips.length ? 60 : 180); scheduleAutosave(); }
   draw();
   if (strips.length || dirty) kick();
@@ -87,6 +98,7 @@ function frame() {
 
 function draw() {
   needDraw = false;
+  placeLabelEditor();
   const dpr = window.devicePixelRatio || 1;
   const cw = Math.round(view.clientWidth * dpr), ch = Math.round(view.clientHeight * dpr);
   if (view.width !== cw || view.height !== ch) { view.width = cw; view.height = ch; }
@@ -96,6 +108,10 @@ function draw() {
   vctx.imageSmoothingEnabled = z < 1;
   vctx.imageSmoothingQuality = 'high';
   vctx.drawImage(mapCanvas, -S.ox * z, -S.oy * z, world.w * z, world.h * z);
+  if (S.labels) {
+    vctx.drawImage(lblBig, -S.ox * z, -S.oy * z, world.w * z, world.h * z);
+    if (S.zoom >= 0.9) vctx.drawImage(lblSmall, -S.ox * z, -S.oy * z, world.w * z, world.h * z);
+  }
   // map frame
   vctx.strokeStyle = '#fff'; vctx.lineWidth = 2 * dpr;
   vctx.strokeRect(-S.ox * z - dpr, -S.oy * z - dpr, world.w * z + 2 * dpr, world.h * z + 2 * dpr);
@@ -202,7 +218,7 @@ function toMap(e) {
 const BLK = 64;
 const history = {
   undo: [], redo: [], cur: null,
-  begin(label) { this.cur = { label, blocks: new Map(), objs: world.objects.map(o => ({ ...o })) }; },
+  begin(label) { this.cur = { label, blocks: new Map(), objs: world.objects.map(o => ({ ...o })), labs: world.labels.map(l => ({ ...l })) }; },
   touch(x0, y0, x1, y1) {
     if (!this.cur) return;
     const bx0 = Math.max(0, Math.floor(x0 / BLK)), by0 = Math.max(0, Math.floor(y0 / BLK));
@@ -216,7 +232,7 @@ const history = {
   end() {
     if (!this.cur) return;
     const c = this.cur; this.cur = null;
-    const objChanged = JSON.stringify(c.objs) !== JSON.stringify(world.objects);
+    const objChanged = JSON.stringify(c.objs) !== JSON.stringify(world.objects) || JSON.stringify(c.labs) !== JSON.stringify(world.labels);
     if (!c.blocks.size && !objChanged) return;
     c.bytes = c.blocks.size * BLK * BLK * 6 + 2048;
     this.undo.push(c);
@@ -224,10 +240,11 @@ const history = {
     while ((this.undo.length > 80 || total > 160e6) && this.undo.length > 1) total -= this.undo.shift().bytes;
     this.redo = [];
     updHistBtns();
+    scheduleAutosave();
   },
   swap(from, to) {
     const e = from.pop(); if (!e) return;
-    const back = { label: e.label, blocks: new Map(), objs: world.objects.map(o => ({ ...o })) };
+    const back = { label: e.label, blocks: new Map(), objs: world.objects.map(o => ({ ...o })), labs: world.labels.map(l => ({ ...l })) };
     for (const [k, snap] of e.blocks) {
       back.blocks.set(k, world.snapRect(snap.x0, snap.y0, snap.x1, snap.y1));
       const objs = world.objects; world.restoreRect(snap); world.objects = objs;
@@ -237,10 +254,15 @@ const history = {
     world.objects = e.objs.map(o => ({ ...o }));
     world.nextId = Math.max(world.nextId, ...world.objects.map(o => o.id + 1), 1);
     for (const o of changedObjs) { const b = spriteBounds(o); markDirty(b.x0 - 2, b.y0 - 2, b.x1 + 2, b.y1 + 2); }
+    const changedLabs = [...world.labels, ...e.labs];
+    world.labels = e.labs.map(l => ({ ...l }));
+    world.nextId = Math.max(world.nextId, ...world.labels.map(l => l.id + 1), 1);
+    for (const l of changedLabs) markLabel(l);
     back.bytes = e.bytes;
     to.push(back);
     if (e.blocks.size > 200) fullRender();
     updHistBtns();
+    scheduleAutosave();
     toast((from === this.undo ? 'Undo: ' : 'Redo: ') + e.label);
   },
   reset() { this.undo = []; this.redo = []; this.cur = null; updHistBtns(); },
@@ -272,6 +294,14 @@ function dab(mx, my, alt) {
       const nx = Math.max(b.x0, Math.min(mx, b.x1)), ny = Math.max(b.y0, Math.min(my, b.y1));
       const hit = Math.hypot(nx - mx, ny - my) <= r;
       if (hit) markDirty(b.x0 - 2, b.y0 - 2, b.x1 + 2, b.y1 + 2);
+      return !hit;
+    });
+    dropOrphans();
+    world.labels = world.labels.filter(l => {
+      const b = labelBounds(l);
+      const nx = Math.max(b.x0, Math.min(mx, b.x1)), ny = Math.max(b.y0, Math.min(my, b.y1));
+      const hit = Math.hypot(nx - mx, ny - my) <= r;
+      if (hit) markLabel(l);
       return !hit;
     });
     return world.objects.length !== before;
@@ -418,6 +448,77 @@ function objectAt(mx, my) {
   }
   return null;
 }
+function labelAt(mx, my) {
+  if (!S.labels) return null;
+  for (let k = world.labels.length - 1; k >= 0; k--) {
+    const l = world.labels[k], b = labelBounds(l);
+    if ((l.size || 1) < 2 && S.zoom < 0.9) continue;
+    if (mx >= b.x0 - 1 && mx < b.x1 + 1 && my >= b.y0 - 1 && my < b.y1 + 1) return l;
+  }
+  return null;
+}
+function dropOrphans() {
+  const ids = new Set(world.objects.map(o => o.id));
+  const n = world.labels.length;
+  world.labels = world.labels.filter(l => l.obj == null || ids.has(l.obj));
+  if (world.labels.length !== n) markLabel();
+}
+function markLabel() { labelsDirty = true; kick(); }
+function rebuildLabels() {
+  labelsDirty = false;
+  const W = world.w, H = world.h;
+  const bb = new Uint32Array(lblImgBig.data.buffer), sb = new Uint32Array(lblImgSmall.data.buffer);
+  bb.fill(0); sb.fill(0);
+  for (const l of world.labels) drawLabel((l.size || 1) >= 2 ? bb : sb, W, l, 0, 0, W, H);
+  lblBig.getContext('2d').putImageData(lblImgBig, 0, 0);
+  lblSmall.getContext('2d').putImageData(lblImgSmall, 0, 0);
+}
+
+// inline label editor
+const lblEdit = $('#lblEdit');
+let editing = null; // { label|null, x, y }
+function openLabelEditor(label, mx, my) {
+  closeLabelEditor(false);
+  editing = { label, x: label ? label.x : Math.round(mx), y: label ? label.y : Math.round(my) };
+  if (label) { S.lblStyle = label.style; S.lblSize = label.size; syncLabelSegs(); }
+  lblEdit.value = label ? label.text : '';
+  lblEdit.hidden = false;
+  placeLabelEditor();
+  setTimeout(() => { lblEdit.focus(); lblEdit.select(); }, 0);
+}
+function placeLabelEditor() {
+  if (!editing) return;
+  lblEdit.style.left = ((editing.x - S.ox) * S.zoom) + 'px';
+  lblEdit.style.top = ((editing.y - S.oy) * S.zoom) + 'px';
+}
+function closeLabelEditor(commit) {
+  if (!editing) return;
+  const ed = editing; editing = null;
+  lblEdit.hidden = true;
+  if (!commit) return;
+  const text = lblEdit.value.trim().slice(0, 32);
+  history.begin(ed.label ? 'Edit label' : 'Add label');
+  if (ed.label) {
+    markLabel(ed.label);
+    if (!text) world.labels = world.labels.filter(l => l !== ed.label);
+    else { ed.label.text = text; ed.label.style = S.lblStyle; ed.label.size = S.lblSize; markLabel(ed.label); }
+  } else if (text) {
+    const l = world.addLabel(text, ed.x, ed.y, S.lblSize, S.lblStyle); markLabel(l);
+  }
+  history.end();
+  view.focus?.();
+}
+lblEdit.addEventListener('keydown', e => {
+  e.stopPropagation();
+  if (e.key === 'Enter') closeLabelEditor(true);
+  if (e.key === 'Escape') closeLabelEditor(false);
+});
+lblEdit.addEventListener('blur', () => closeLabelEditor(true));
+function syncLabelSegs() {
+  $$('#lblStyleSeg button').forEach(b => b.classList.toggle('on', b.dataset.style === S.lblStyle));
+  $$('#lblSizeSeg button').forEach(b => b.classList.toggle('on', +b.dataset.size === S.lblSize));
+}
+
 function clearCanopy(o) {
   const s = SPRITES[o.type];
   const rx = s.w / 2 + 3, ry = s.h / 2 + 3, cy = o.y - s.h / 2 + 1;
@@ -465,10 +566,20 @@ view.addEventListener('pointerdown', e => {
       history.begin('Naturalize'); drag = { kind: 'nat', lx: mx, ly: my }; natDab(mx, my); break;
     case 'lasso': drag = { kind: 'lasso', pts: [[mx, my]], alt }; break;
     case 'fill': floodFill(mx, my, alt); break;
+    case 'text': {
+      const hit = labelAt(mx, my);
+      if (alt) {
+        if (hit) { history.begin('Delete label'); markLabel(hit); world.labels = world.labels.filter(l => l !== hit); history.end(); }
+      } else if (hit) {
+        history.begin('Move label');
+        drag = { kind: 'label', l: hit, dx: hit.x - mx, dy: hit.y - my, sx: e.clientX, sy: e.clientY, moved: false };
+      } else openLabelEditor(null, mx, my);
+      break;
+    }
     case 'stamp': {
       const hit = objectAt(mx, my);
       if (alt) {
-        if (hit) { history.begin('Remove ' + SPRITE_META[hit.type].name); world.objects = world.objects.filter(o => o !== hit); history.end(); const b = spriteBounds(hit); markDirty(b.x0 - 2, b.y0 - 2, b.x1 + 2, b.y1 + 2); }
+        if (hit) { history.begin('Remove ' + SPRITE_META[hit.type].name); world.objects = world.objects.filter(o => o !== hit); dropOrphans(); history.end(); const b = spriteBounds(hit); markDirty(b.x0 - 2, b.y0 - 2, b.x1 + 2, b.y1 + 2); }
       } else if (hit) {
         history.begin('Move ' + SPRITE_META[hit.type].name);
         drag = { kind: 'move', o: hit, dx: hit.x - mx, dy: hit.y - my };
@@ -507,13 +618,23 @@ view.addEventListener('pointermove', e => {
       case 'move': {
         const o = drag.o, b0 = spriteBounds(o);
         history.touch(b0.x0, b0.y0, b0.x1, b0.y1);
-        o.x = Math.round(mx + drag.dx); o.y = Math.round(my + drag.dy);
+        const nx = Math.round(mx + drag.dx), ny = Math.round(my + drag.dy);
+        for (const l of world.labels) if (l.obj === o.id) { l.x += nx - o.x; l.y += ny - o.y; markLabel(); }
+        o.x = nx; o.y = ny;
         const b1 = spriteBounds(o);
         markDirty(Math.min(b0.x0, b1.x0) - 2, Math.min(b0.y0, b1.y0) - 2, Math.max(b0.x1, b1.x1) + 2, Math.max(b0.y1, b1.y1) + 2);
         break;
       }
       case 'pixel':
         pixelLine(drag.lx, drag.ly, mx, my, drag.val); drag.lx = mx; drag.ly = my; break;
+      case 'label': {
+        if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 4) break;
+        drag.moved = true;
+        markLabel(drag.l);
+        drag.l.x = Math.round(mx + drag.dx); drag.l.y = Math.round(my + drag.dy);
+        markLabel(drag.l);
+        break;
+      }
     }
   }
   kick();
@@ -521,6 +642,7 @@ view.addEventListener('pointermove', e => {
 function endDrag() {
   if (!drag) return;
   if (drag.kind === 'lasso') lassoFill(drag.pts, drag.alt);
+  else if (drag.kind === 'label' && !drag.moved) { history.end(); const l = drag.l; drag = null; openLabelEditor(l); return; }
   else if (drag.kind !== 'pan') history.end();
   drag = null; view.style.cursor = cursorFor(); kick();
 }
@@ -553,8 +675,8 @@ function updStatus(mx, my) {
   $('#stPos').textContent = `${x},${y} · tile ${x >> 4},${y >> 4}`;
   const i = y * world.w + x;
   const g = GROUND_INFO[world.ground[i]].name, c = world.cover[i] ? ' + ' + COVER_INFO[world.cover[i]].name : '';
-  const o = objectAt(mx, my);
-  $('#stTerr').textContent = o ? SPRITE_META[o.type].name : g + c;
+  const o = objectAt(mx, my), lb = labelAt(mx, my);
+  $('#stTerr').textContent = lb ? '“' + lb.text + '”' : o ? SPRITE_META[o.type].name : g + c;
 }
 
 // minimap navigation
@@ -569,13 +691,16 @@ mini.addEventListener('pointermove', e => { if (miniDrag) miniNav(e); });
 mini.addEventListener('pointerup', () => { miniDrag = false; });
 
 // ------------------------------------------------------------------ keyboard
-const KEYS = { h: 'pan', b: 'brush', l: 'lasso', f: 'fill', n: 'naturalize', s: 'stamp', e: 'erase', p: 'pixel', i: 'pick' };
+const KEYS = { h: 'pan', b: 'brush', l: 'lasso', f: 'fill', n: 'naturalize', s: 'stamp', e: 'erase', p: 'pixel', i: 'pick', t: 'text' };
 window.addEventListener('keydown', e => {
   if (e.target.matches?.('input[type=text], input[type=number], select')) return;
   const k = e.key.toLowerCase();
   if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); e.shiftKey ? history.swap(history.redo, history.undo) : history.swap(history.undo, history.redo); return; }
   if ((e.metaKey || e.ctrlKey) && k === 'y') { e.preventDefault(); history.swap(history.redo, history.undo); return; }
   if ((e.metaKey || e.ctrlKey) && k === 's') { e.preventDefault(); saveMap(); return; }
+  if (e.key === 'Escape') { $('#help').hidden = true; return; }
+  if (e.key === '?') { toggleHelp(); return; }
+  if (!$('#help').hidden) return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.code === 'Space') { if (!spaceDown) { spaceDown = true; view.style.cursor = 'grab'; kick(); } e.preventDefault(); return; }
   if (KEYS[k]) { setTool(KEYS[k]); return; }
@@ -612,11 +737,15 @@ function setTool(t) {
   $('#ctx-erase').hidden = t !== 'erase';
   $('#ctx-stamp').hidden = t !== 'stamp';
   $('#ctx-pixel').hidden = !(t === 'pixel' || t === 'pick');
+  $('#ctx-text').hidden = t !== 'text';
+  if (t !== 'text') closeLabelEditor(true);
+  if (t === 'text' && !S.labels) { S.labels = true; $('#cLabels').checked = true; }
+  if (t === 'text' && S.zoom < 0.9) toast('Zoom in to see small labels');
   const hints = {
     pan: 'Drag to pan · scroll to zoom', brush: 'Left: paint · Right: paint sea / clear cover · [ ] size',
     lasso: 'Draw a shape to fill it · Right-drag carves sea', fill: 'Click: fill region · Right-click: flood with sea',
     naturalize: 'Scrub across coasts & borders to roughen them', stamp: 'Click: place · Drag: move · Right-click: remove · Alt: keep trees',
-    erase: 'Drag to erase · choose what in the panel', pixel: 'Left: paint pixel · Right: restore original art', pick: 'Click a map pixel to sample its colour',
+    erase: 'Drag to erase · choose what in the panel', text: 'Click: write label · Click label: edit · Drag: move · Right-click: delete', pixel: 'Left: paint pixel · Right: restore original art', pick: 'Click a map pixel to sample its colour',
   };
   $('#stHint').textContent = hints[t] || '';
   view.style.cursor = cursorFor();
@@ -644,6 +773,24 @@ $('#redoBtn').onclick = () => history.swap(history.redo, history.undo);
 $('#sBrush').oninput = e => setBrush(+e.target.value);
 $('#cOrganic').onchange = e => S.organic = e.target.checked;
 $('#cCliffs').onchange = e => { S.cliffs = e.target.checked; fullRender(); };
+$('#cLabels').onchange = e => { S.labels = e.target.checked; kick(); };
+$$('#lblStyleSeg button, #lblSizeSeg button').forEach(b => b.addEventListener('mousedown', e => { if (editing) e.preventDefault(); }));
+$$('#lblStyleSeg button').forEach(b => b.onclick = () => { S.lblStyle = b.dataset.style; syncLabelSegs(); if (editing) lblEdit.focus(); });
+$$('#lblSizeSeg button').forEach(b => b.onclick = () => { S.lblSize = +b.dataset.size; syncLabelSegs(); if (editing) lblEdit.focus(); });
+$('#renameBtn').onclick = () => {
+  history.begin('Name everything');
+  for (const l of world.labels) markLabel(l);
+  nameWorld(world, (Math.random() * 1e9) >>> 0);
+  for (const l of world.labels) markLabel(l);
+  history.end();
+  if (!S.labels) { S.labels = true; $('#cLabels').checked = true; }
+  toast('A new tongue: ' + world.labels.length + ' places named');
+};
+$('#clearLblBtn').onclick = () => { history.begin('Remove all labels'); for (const l of world.labels) markLabel(l); world.labels = []; history.end(); };
+function toggleHelp() { const h = $('#help'); h.hidden = !h.hidden; if (!h.hidden) $('#helpClose').focus(); }
+$('#helpBtn').onclick = toggleHelp;
+$('#helpClose').onclick = () => { $('#help').hidden = true; };
+$('#help').addEventListener('click', e => { if (e.target.id === 'help') $('#help').hidden = true; });
 $('#pixColor').oninput = e => setPix(rgb(e.target.value));
 $$('#eraseSeg button').forEach(b => b.onclick = () => { S.erase = b.dataset.erase; $$('#eraseSeg button').forEach(x => x.classList.toggle('on', x === b)); });
 $$('#sizeSeg button').forEach(b => b.onclick = () => { S.size = b.dataset.size.split('x').map(Number); $$('#sizeSeg button').forEach(x => x.classList.toggle('on', x === b)); });
@@ -690,11 +837,12 @@ function exportPNG(scale) {
   const flush = () => {
     const c = document.createElement('canvas'); c.width = world.w * scale; c.height = world.h * scale;
     const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(mapCanvas, 0, 0, c.width, c.height);
+    if (S.labels) { if (labelsDirty) rebuildLabels(); x.drawImage(lblSmall, 0, 0, c.width, c.height); x.drawImage(lblBig, 0, 0, c.width, c.height); }
     c.toBlob(b => { download(b, `overworld-${world.seed}${scale > 1 ? '@' + scale + 'x' : ''}.png`); toast(`Exported ${c.width}×${c.height}`); }, 'image/png');
   };
   if (strips.length || dirty) { // finish rendering first
-    while (strips.length) { const [x0, y0, x1, y1] = strips.shift(); renderRect(world, pal, out, x0, y0, x1, y1, { cliffs: S.cliffs }); }
-    if (dirty) { const [x0, y0, x1, y1] = dirty; dirty = null; renderRect(world, pal, out, x0, y0, x1, y1, { cliffs: S.cliffs }); }
+    while (strips.length) { const [x0, y0, x1, y1] = strips.shift(); renderRect(world, pal, out, x0, y0, x1, y1, { cliffs: S.cliffs, labels: false }); }
+    if (dirty) { const [x0, y0, x1, y1] = dirty; dirty = null; renderRect(world, pal, out, x0, y0, x1, y1, { cliffs: S.cliffs, labels: false }); }
     mapCtx.putImageData(imgData, 0, 0);
   }
   flush();
@@ -712,29 +860,96 @@ function genOpts(seed) {
     seed, arch: S.arch,
     land: +$('#sLand').value / 100, mountains: +$('#sMtn').value / 100,
     rivers: +$('#sRiv').value / 10, features: +$('#sFeat').value / 10, cold: +$('#sCold').value / 10,
-    autumn: $('#cAutumn').checked,
+    autumn: $('#cAutumn').checked, names: $('#cNames').checked,
   };
 }
-function forge() {
-  const seed = strToSeed($('#seed').value || '1');
-  $('#busy').hidden = false;
-  setTimeout(() => {
-    const [w, h] = S.size;
-    const t0 = performance.now();
-    const nw = generateWorld(w, h, genOpts(seed));
-    const gms = performance.now() - t0;
-    if (world && world.w === w && world.h === h) {
-      history.begin('Forge world');
-      history.touch(0, 0, w, h);
-      world.ground.set(nw.ground); world.cover.set(nw.cover); world.paint.fill(0);
-      world.objects = nw.objects; world.nextId = nw.nextId; world.seed = seed;
-      history.end();
-      fullRender();
-    } else { history.reset(); setWorld(nw); fit(); }
-    $('#stTime').textContent = `forged ${Math.round(gms)}ms`;
-  }, 30);
+// generation runs in a module worker (falls back to the main thread)
+let worker = null, wid = 0;
+const pending = new Map();
+try {
+  worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+  worker.onmessage = (e) => { const p = pending.get(e.data.id); if (p) { pending.delete(e.data.id); e.data.ok ? p.res(e.data) : p.rej(new Error(e.data.error)); } };
+  worker.onerror = () => { worker = null; for (const p of pending.values()) p.rej(new Error('worker failed')); pending.clear(); };
+} catch (e) { worker = null; }
+function work(msg) {
+  if (!worker) return Promise.reject(new Error('no worker'));
+  return new Promise((res, rej) => { const id = ++wid; pending.set(id, { res, rej }); worker.postMessage({ ...msg, id }); });
 }
-$('#genBtn').onclick = forge;
+async function generateAsync(w, h, opts) {
+  try { return await work({ kind: 'gen', W: w, H: h, opts }); }
+  catch (e) {
+    const nw = generateWorld(w, h, opts);
+    return { ground: nw.ground, cover: nw.cover, objects: nw.objects, labels: nw.labels, nextId: nw.nextId, ms: nw.meta.genMs };
+  }
+}
+let forgeJob = 0;
+async function forge(quiet = false) {
+  const seedText = $('#seed').value || '1';
+  const seed = strToSeed(seedText);
+  const job = ++forgeJob;
+  world.meta.seedText = seedText;
+  const query = forgeQuery(); // settings that actually built this world
+  $('#busy').hidden = false;
+  const [w, h] = S.size;
+  const t0 = performance.now();
+  const r = await generateAsync(w, h, genOpts(seed));
+  if (job !== forgeJob) return; // a newer forge superseded this one
+  const gms = performance.now() - t0;
+  if (world && world.w === w && world.h === h) {
+    if (!quiet) { history.begin('Forge world'); history.touch(0, 0, w, h); }
+    world.ground.set(r.ground); world.cover.set(r.cover); world.paint.fill(0);
+    world.objects = r.objects; world.labels = r.labels; world.nextId = r.nextId; world.seed = seed;
+    if (!quiet) history.end();
+    fullRender();
+  } else {
+    const nw = new World(w, h);
+    nw.ground.set(r.ground); nw.cover.set(r.cover); nw.objects = r.objects; nw.labels = r.labels; nw.nextId = r.nextId; nw.seed = seed;
+    history.reset(); setWorld(nw); fit();
+  }
+  world.meta.seedText = seedText;
+  world.meta.query = query;
+  writeHash();
+  $('#stTime').textContent = `forged ${Math.round(gms)}ms`;
+}
+
+// ---- shareable links: the hash fully reproduces a generated world
+const SIZE_KEYS = { '1024x768': 'S', '1536x1152': 'M', '2048x1536': 'L', '2560x1920': 'XL' };
+function forgeQuery() {
+  return new URLSearchParams({
+    seed: world.meta.seedText || String(world.seed), arch: S.arch, size: SIZE_KEYS[S.size.join('x')] || 'M', theme: S.theme,
+    land: $('#sLand').value, mtn: $('#sMtn').value, riv: $('#sRiv').value, feat: $('#sFeat').value, frost: $('#sCold').value,
+    autumn: $('#cAutumn').checked ? 1 : 0, names: $('#cNames').checked ? 1 : 0,
+  }).toString();
+}
+function writeHash() {
+  if (!world.meta.query) return;
+  try { window.history.replaceState(null, '', '#' + world.meta.query); } catch (e) { /* sandboxed */ }
+}
+function readHash(explicit) {
+  const src = explicit || (location.hash.length > 2 ? location.hash.slice(1) : '');
+  if (!src) return false;
+  const q = new URLSearchParams(src);
+  if (!q.get('seed')) return false;
+  $('#seed').value = q.get('seed');
+  if (ARCHETYPES[q.get('arch')]) { S.arch = q.get('arch'); $$('.arch').forEach(x => x.classList.toggle('on', x.dataset.arch === S.arch)); }
+  const sz = Object.entries(SIZE_KEYS).find(([, v]) => v === q.get('size'));
+  if (sz) { S.size = sz[0].split('x').map(Number); $$('#sizeSeg button').forEach(x => x.classList.toggle('on', x.dataset.size === sz[0])); }
+  if (THEME_NAMES.includes(q.get('theme'))) { S.theme = q.get('theme'); pal = compileTheme(S.theme); }
+  for (const [k, id] of [['land', 'sLand'], ['mtn', 'sMtn'], ['riv', 'sRiv'], ['feat', 'sFeat'], ['frost', 'sCold']]) {
+    if (q.has(k)) { $('#' + id).value = q.get(k); $('#' + id).dispatchEvent(new Event('input')); }
+  }
+  if (q.has('autumn')) $('#cAutumn').checked = q.get('autumn') === '1';
+  if (q.has('names')) $('#cNames').checked = q.get('names') === '1';
+  return true;
+}
+$('#shareBtn').onclick = async () => {
+  if (!world.meta.query) { toast('Forge a world first — hand-made maps travel as saved files'); return; }
+  const url = location.href.split('#')[0] + '#' + world.meta.query;
+  writeHash();
+  try { await navigator.clipboard.writeText(url); toast('World link copied'); }
+  catch (e) { toast('Copy the address bar to share'); }
+};
+$('#genBtn').onclick = () => forge();
 $('#diceBtn').onclick = () => { $('#seed').value = randomSeedWord(); forge(); };
 $('#seed').addEventListener('keydown', e => { if (e.key === 'Enter') forge(); });
 
@@ -765,14 +980,19 @@ function buildArchThumbs() {
     if (job !== thumbJob || k >= keys.length) return;
     if (strips.length || drag) { setTimeout(step, 120); return; }
     const key = keys[k++];
-    const w = generateWorld(320, 240, { seed: 1000 + k * 77, arch: key, features: 0, rivers: 0.6 });
-    const buf = new Uint32Array(320 * 240);
-    renderRect(w, pal, buf, 0, 0, 320, 240, { cliffs: S.cliffs });
-    const c = document.querySelector(`.arch[data-arch="${key}"] canvas`);
-    const tmp = document.createElement('canvas'); tmp.width = 320; tmp.height = 240;
-    tmp.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf.buffer), 320, 240), 0, 0);
-    const cx = c.getContext('2d'); cx.imageSmoothingEnabled = true; cx.drawImage(tmp, 0, 0, 160, 120);
-    setTimeout(step, 16);
+    const opts = { seed: 1000 + k * 77, arch: key, features: 0, rivers: 0.6, names: false };
+    const paint = (buf) => {
+      if (job !== thumbJob) return;
+      const c = document.querySelector(`.arch[data-arch="${key}"] canvas`);
+      const tmp = document.createElement('canvas'); tmp.width = 320; tmp.height = 240;
+      tmp.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf.buffer), 320, 240), 0, 0);
+      const cx = c.getContext('2d'); cx.imageSmoothingEnabled = true; cx.drawImage(tmp, 0, 0, 160, 120);
+      setTimeout(step, 16);
+    };
+    work({ kind: 'thumb', opts, theme: S.theme, cliffs: S.cliffs }).then(r => paint(r.buf)).catch(() => {
+      const w = generateWorld(320, 240, opts), buf = new Uint32Array(320 * 240);
+      renderRect(w, pal, buf, 0, 0, 320, 240, { cliffs: S.cliffs, labels: false }); paint(buf);
+    });
   };
   setTimeout(step, 400);
 }
@@ -863,17 +1083,23 @@ $('#roughAllBtn').onclick = () => {
   history.end(); fullRender();
 };
 $('#clearFeatBtn').onclick = () => {
-  history.begin('Remove all features'); world.objects = []; history.end(); fullRender();
+  history.begin('Remove all features'); world.objects = []; dropOrphans(); history.end(); fullRender();
 };
 
 // ------------------------------------------------------------------ autosave
-let saveT = 0;
-function scheduleAutosave() {
-  clearTimeout(saveT);
-  saveT = setTimeout(() => {
-    try { localStorage.setItem('overworld-forge:last', serialize(world, { theme: S.theme })); } catch (e) { /* quota: ignore */ }
-  }, 2500);
+let saveT = 0, savePending = false;
+function saveNow() {
+  clearTimeout(saveT); savePending = false;
+  if (!world) return;
+  try { localStorage.setItem('overworld-forge:last', serialize(world, { theme: S.theme, query: world.meta.query || '', seedText: world.meta.seedText || '' })); } catch (e) { /* quota: ignore */ }
 }
+function scheduleAutosave() {
+  clearTimeout(saveT); savePending = true;
+  saveT = setTimeout(saveNow, 1500);
+}
+// never lose the last edit when the tab is hidden or closed
+document.addEventListener('visibilitychange', () => { if (document.hidden && savePending) saveNow(); });
+window.addEventListener('pagehide', () => { if (savePending) saveNow(); });
 
 // ------------------------------------------------------------------ logo + boot
 function drawLogo() {
@@ -883,27 +1109,38 @@ function drawLogo() {
 }
 function boot() {
   drawLogo();
+  $$('[data-ico]').forEach(el => { const i = el.tagName === 'I' ? el : el.querySelector('i'); i.innerHTML = ''; i.appendChild(iconCanvas(el.dataset.ico)); });
   buildArchs(); buildSwatches(); buildFeatures();
   setBrush(S.brush); setPix(S.pix); updHistBtns();
   $('#seed').value = randomSeedWord();
   let restored = false;
+  const urlQuery = location.hash.length > 2 ? location.hash.slice(1) : '';
+  let fromHash = false;
   try {
     const saved = localStorage.getItem('overworld-forge:last');
-    if (saved) {
-      const { world: w, data } = deserialize(saved);
+    let parsed = saved ? deserialize(saved) : null;
+    // a link to a different world wins over the autosave; the same link restores your edits
+    if (parsed && urlQuery && parsed.data.query !== urlQuery) parsed = null;
+    if (!parsed) fromHash = readHash();
+    if (parsed) {
+      const { world: w, data } = parsed;
+      w.meta.query = data.query || ''; w.meta.seedText = data.seedText || '';
+      if (data.query) { readHash.call(null, data.query); }
       if (data.theme && THEME_NAMES.includes(data.theme)) { S.theme = data.theme; pal = compileTheme(S.theme); buildSwatches(); }
       setWorld(w); restored = true;
-      $('#seed').value = String(w.seed);
+      $('#seed').value = w.meta.seedText || String(w.seed);
       toast('Restored your last map');
     }
   } catch (e) { restored = false; }
   themeSel.value = S.theme;
+  if (fromHash) { buildSwatches(); buildArchThumbs(); }
   if (!restored) {
     const [w, h] = S.size;
     $('#busy').hidden = false;
     setWorld(new World(w, h));
-    forge();
+    forge(true);
   }
   requestAnimationFrame(() => fit());
+  window.__forgeReady = true;
 }
 boot();

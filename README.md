@@ -5,6 +5,8 @@ A fast, dependency-free browser app for making 16-bit JRPG-style world maps.
 **▶ Live app: https://semajyllek.github.io/overworld-forge/**  
 Source: https://github.com/semajyllek/overworld-forge
 
+![Overworld Forge: a generated Classic Realms world in Forge mode](docs/screenshot.jpg)
+
 ## Run
 
 ES modules need to be served over HTTP:

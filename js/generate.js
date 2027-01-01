@@ -669,7 +669,11 @@ function placeFeatures(world, cw, ch, landC, info, riverPix, rnd, seed, opts) {
       if (castles >= nCastle) break;
       if (!farFrom(c, settlements, 90 * Math.max(0.7, scale))) continue;
       const [px, py] = cellToPx(c);
-      if (put('castle', px, py)) { settlements.push(placed[placed.length - 1]); castles++; }
+      // German castle styles, picked from position (no RNG draw, so seeds stay stable)
+      const CASTLES = ['castle', 'schloss', 'festung', 'hillburg'];
+      let hk = Math.imul(px ^ (py << 16) ^ seed, 0x9e3779b1); hk ^= hk >>> 15; hk = Math.imul(hk, 0x85ebca6b); hk ^= hk >>> 13;
+      const kind = CASTLES[(hk >>> 0) % CASTLES.length];
+      if (put(kind, px, py) || (kind !== 'castle' && put('castle', px, py))) { settlements.push(placed[placed.length - 1]); castles++; }
     }
     // towns
     const nTowns = Math.round((1 + cp.size / (2600 * scale * scale)) * dens);
@@ -893,7 +897,7 @@ export function autoBiome(world, opts = {}) {
 // Naming: continents, seas, settlements and dungeons get labels in a
 // per-world invented language, placed so they never overlap sprites.
 // ------------------------------------------------------------------
-const NAMED = { castle: 'castle', city: 'town', town: 'town', village: 'town', igloo: 'town', tower: 'dungeon', shrine: 'dungeon', pyramid: 'dungeon', volcano: 'dungeon', portal: 'dungeon', ruins: 'dungeon', cave: 'dungeon' };
+const NAMED = { castle: 'castle', schloss: 'castle', festung: 'castle', hillburg: 'castle', city: 'town', town: 'town', village: 'town', igloo: 'town', tower: 'dungeon', shrine: 'dungeon', pyramid: 'dungeon', volcano: 'dungeon', portal: 'dungeon', ruins: 'dungeon', cave: 'dungeon' };
 export function nameWorld(world, seed, opts = {}) {
   const W = world.w, H = world.h;
   const namer = makeNamer(seed);

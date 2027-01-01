@@ -23,7 +23,7 @@ body { display: grid; grid-template-rows: 52px 1fr 28px; }
 #top { display: flex; align-items: stretch; border-bottom: var(--line); }
 .logo { display: flex; align-items: center; gap: 10px; padding: 0 18px; font: 700 18px var(--head); letter-spacing: 1px; border-right: var(--line); }
 .logo b { color: var(--acc); margin-left: 6px; }
-#logoIcon { width: 34px; height: 28px; image-rendering: pixelated; }
+#logoIcon { image-rendering: pixelated; }
 .modes { display: flex; }
 .mode { background: none; border: 0; border-right: var(--line); padding: 0 22px; font: 16px var(--head); text-transform: uppercase; letter-spacing: 1px; }
 .mode:hover { background: #2b2636; }

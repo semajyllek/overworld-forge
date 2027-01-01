@@ -1117,7 +1117,7 @@ window.addEventListener('pagehide', () => { if (savePending) saveNow(); });
 // ------------------------------------------------------------------ logo + boot
 function drawLogo() {
   const c = $('#logoIcon'), s = SPRITES.castle;
-  c.width = s.w; c.height = s.h;
+  c.width = s.w; c.height = s.h; c.style.width = s.w * 2 + 'px'; c.style.height = s.h * 2 + 'px';
   c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(s.px.slice().buffer), s.w, s.h), 0, 0);
 }
 function boot() {

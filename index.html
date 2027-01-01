@@ -67,30 +67,38 @@
   <aside id="panel">
     <!-- FORGE -->
     <div class="pane" id="pane-forge">
-      <h2>Archetype</h2>
-      <div class="archs" id="archs"></div>
-      <h2>Seed</h2>
-      <div class="row seedrow">
-        <input id="seed" type="text" spellcheck="false" autocomplete="off">
-        <button id="diceBtn" title="Random seed">⚄</button>
-      </div>
-      <h2>Shape</h2>
-      <label class="slider"><span>Land</span><input id="sLand" type="range" min="12" max="55" value="31"><output></output></label>
-      <label class="slider"><span>Mountains</span><input id="sMtn" type="range" min="5" max="50" value="27"><output></output></label>
-      <label class="slider"><span>Rivers</span><input id="sRiv" type="range" min="0" max="30" value="10"><output></output></label>
-      <label class="slider"><span>Features</span><input id="sFeat" type="range" min="0" max="20" value="10"><output></output></label>
-      <label class="slider"><span>Frost</span><input id="sCold" type="range" min="0" max="20" value="10"><output></output></label>
-      <div class="row checks">
-        <label class="check"><input type="checkbox" id="cAutumn" checked><span>Autumn woods</span></label>
-        <label class="check"><input type="checkbox" id="cNames" checked><span>Place names</span></label>
-      </div>
-      <h2>Map size</h2>
-      <div class="seg" id="sizeSeg">
-        <button data-size="1024x768">S</button>
-        <button data-size="1536x1152" class="on">M</button>
-        <button data-size="2048x1536">L</button>
-        <button data-size="2560x1920">XL</button>
-      </div>
+      <details class="sect" data-key="arch" open>
+        <summary><h2>Archetype</h2></summary>
+        <div class="archs" id="archs"></div>
+      </details>
+      <details class="sect" data-key="seed" open>
+        <summary><h2>Seed</h2></summary>
+        <div class="row seedrow">
+          <input id="seed" type="text" spellcheck="false" autocomplete="off">
+          <button id="diceBtn" title="Random seed">⚄</button>
+        </div>
+      </details>
+      <details class="sect" data-key="shape">
+        <summary><h2>Shape</h2><em class="peek">land · peaks · rivers</em></summary>
+        <label class="slider"><span>Land</span><input id="sLand" type="range" min="12" max="55" value="31"><output></output></label>
+        <label class="slider"><span>Mountains</span><input id="sMtn" type="range" min="5" max="50" value="27"><output></output></label>
+        <label class="slider"><span>Rivers</span><input id="sRiv" type="range" min="0" max="30" value="10"><output></output></label>
+        <label class="slider"><span>Features</span><input id="sFeat" type="range" min="0" max="20" value="10"><output></output></label>
+        <label class="slider"><span>Frost</span><input id="sCold" type="range" min="0" max="20" value="10"><output></output></label>
+        <div class="row checks">
+          <label class="check"><input type="checkbox" id="cAutumn" checked><span>Autumn woods</span></label>
+          <label class="check"><input type="checkbox" id="cNames" checked><span>Place names</span></label>
+        </div>
+      </details>
+      <details class="sect" data-key="size">
+        <summary><h2>Map size</h2><em class="peek" id="sizePeek">M</em></summary>
+        <div class="seg" id="sizeSeg">
+          <button data-size="1024x768">S</button>
+          <button data-size="1536x1152" class="on">M</button>
+          <button data-size="2048x1536">L</button>
+          <button data-size="2560x1920">XL</button>
+        </div>
+      </details>
       <button class="big" id="genBtn">Forge world <kbd>R</kbd></button>
       <button class="wide linkbtn" id="shareBtn" title="Copy a link that regenerates this exact world"><i data-ico="link"></i>Copy world link</button>
       <p class="hint">Every world is fully editable — switch to <b>Craft</b> to repaint coasts, move towns, or touch up single pixels.</p>
@@ -99,63 +107,83 @@
     <!-- CRAFT -->
     <div class="pane" id="pane-craft" hidden>
       <div id="ctx-material">
-        <h2>Ground</h2>
-        <div class="swatches" id="groundSw"></div>
-        <h2>Cover</h2>
-        <div class="swatches" id="coverSw"></div>
+        <details class="sect" data-key="ground" open>
+          <summary><h2>Ground</h2></summary>
+          <div class="swatches" id="groundSw"></div>
+        </details>
+        <details class="sect" data-key="cover" open>
+          <summary><h2>Cover</h2></summary>
+          <div class="swatches" id="coverSw"></div>
+        </details>
       </div>
       <div id="ctx-brush">
-        <h2>Brush</h2>
-        <label class="slider"><span>Size</span><input id="sBrush" type="range" min="1" max="96" value="14"><output></output></label>
-        <div class="row checks">
-          <label class="check"><input type="checkbox" id="cOrganic" checked><span>Organic edge</span></label>
-        </div>
+        <details class="sect" data-key="brush" open>
+          <summary><h2>Brush</h2></summary>
+          <label class="slider"><span>Size</span><input id="sBrush" type="range" min="1" max="96" value="14"><output></output></label>
+          <div class="row checks">
+            <label class="check"><input type="checkbox" id="cOrganic" checked><span>Organic edge</span></label>
+          </div>
+        </details>
       </div>
       <div id="ctx-erase" hidden>
-        <h2>Erase</h2>
-        <div class="seg" id="eraseSeg">
-          <button data-erase="features" class="on">Features</button>
-          <button data-erase="cover">Cover</button>
-          <button data-erase="pixels">Pixels</button>
-          <button data-erase="sea">To sea</button>
-        </div>
+        <details class="sect" data-key="erase" open>
+          <summary><h2>Erase</h2></summary>
+          <div class="seg" id="eraseSeg">
+            <button data-erase="features" class="on">Features</button>
+            <button data-erase="cover">Cover</button>
+            <button data-erase="pixels">Pixels</button>
+            <button data-erase="sea">To sea</button>
+          </div>
+        </details>
       </div>
       <div id="ctx-stamp" hidden>
-        <h2>Features</h2>
-        <div id="featureGrid"></div>
+        <details class="sect" data-key="features" open>
+          <summary><h2>Features</h2></summary>
+          <div id="featureGrid"></div>
+        </details>
       </div>
       <div id="ctx-text" hidden>
-        <h2>Labels</h2>
-        <div class="seg" id="lblStyleSeg">
-          <button data-style="white" class="on">White</button>
-          <button data-style="gold">Gold</button>
-          <button data-style="sea">Sea</button>
-          <button data-style="red">Red</button>
-        </div>
-        <div class="seg" id="lblSizeSeg" style="margin-top:8px">
-          <button data-size="1" class="on">Small</button>
-          <button data-size="2">Large</button>
-        </div>
-        <p class="hint">Click empty map to write · click a label to edit · drag to move · right-click to delete.</p>
-        <button class="wide" id="renameBtn" title="Invent a fresh language and name every continent, sea, town and dungeon">Name everything</button>
-        <button class="wide" id="clearLblBtn">Remove all labels</button>
+        <details class="sect" data-key="labels" open>
+          <summary><h2>Labels</h2></summary>
+          <div class="seg" id="lblStyleSeg">
+            <button data-style="white" class="on">White</button>
+            <button data-style="gold">Gold</button>
+            <button data-style="sea">Sea</button>
+            <button data-style="red">Red</button>
+          </div>
+          <div class="seg" id="lblSizeSeg" style="margin-top:8px">
+            <button data-size="1" class="on">Small</button>
+            <button data-size="2">Large</button>
+          </div>
+          <p class="hint">Click empty map to write · click a label to edit · drag to move · right-click to delete.</p>
+        </details>
+        <details class="sect" data-key="labeltools">
+          <summary><h2>Name tools</h2></summary>
+          <button class="wide" id="renameBtn" title="Invent a fresh language and name every continent, sea, town and dungeon">Name everything</button>
+          <button class="wide" id="clearLblBtn">Remove all labels</button>
+        </details>
       </div>
       <div id="ctx-pixel" hidden>
-        <h2>Pixel colour</h2>
-        <div class="row"><input type="color" id="pixColor" value="#f8e060"><span class="hint mono" id="pixHex">#f8e060</span></div>
-        <div class="swatches pix" id="pixSw"></div>
-        <p class="hint">Right-click restores the original art. <kbd>I</kbd> samples any colour from the map.</p>
+        <details class="sect" data-key="pixel" open>
+          <summary><h2>Pixel colour</h2></summary>
+          <div class="row"><input type="color" id="pixColor" value="#f8e060"><span class="hint mono" id="pixHex">#f8e060</span></div>
+          <div class="swatches pix" id="pixSw"></div>
+          <p class="hint">Right-click restores the original art. <kbd>I</kbd> samples any colour from the map.</p>
+        </details>
       </div>
-      <h2>Land tools</h2>
-      <button class="wide" id="autoBiomeBtn" title="Fill your drawn land with climate-driven biomes, mountains and rivers">Grow biomes on land</button>
-      <div class="row checks"><label class="check"><input type="checkbox" id="cAutoFeat"><span>…and place features</span></label></div>
-      <button class="wide" id="roughAllBtn" title="Naturalize every coastline and border on the map">Naturalize whole map</button>
-      <button class="wide" id="clearFeatBtn">Remove all features</button>
+      <details class="sect" data-key="land">
+        <summary><h2>Land tools</h2><em class="peek">whole map</em></summary>
+        <button class="wide" id="autoBiomeBtn" title="Fill your drawn land with climate-driven biomes, mountains and rivers">Grow biomes on land</button>
+        <div class="row checks"><label class="check"><input type="checkbox" id="cAutoFeat"><span>…and place features</span></label></div>
+        <button class="wide" id="roughAllBtn" title="Naturalize every coastline and border on the map">Naturalize whole map</button>
+        <button class="wide" id="clearFeatBtn">Remove all features</button>
+      </details>
     </div>
-    <div class="legend">
+    <details class="sect legend" data-key="view">
+      <summary><h2>View</h2></summary>
       <label class="check"><input type="checkbox" id="cLabels" checked><span>Show labels</span></label>
       <label class="check"><input type="checkbox" id="cCliffs" checked><span>Cliff edges</span></label>
-    </div>
+    </details>
   </aside>
 </main>
 

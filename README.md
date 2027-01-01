@@ -42,6 +42,8 @@ python3 -m http.server 8765
 
 **Place names.** Every generated world invents its own language and uses it to name continents (gold), seas, towns and dungeons. Labels are drawn in a hand-made 5×7 pixel font and placed so they never cover a sprite. **Name everything** re-rolls the language, and the Text tool lets you write your own.
 
+**Tidy panel.** Every panel section (Shape, Map size, Land tools, each feature category, and so on) folds away with a click on its heading, and the app remembers which ones you left open.
+
 **Share a world.** The address bar always holds the seed and settings. **Copy world link** gives you a URL that regenerates the same world (hand edits aren't included; use **File → Save** for those).
 
 ## Architecture

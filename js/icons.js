@@ -16,7 +16,7 @@ const I = {
   link: ['...........', '..####.....', '.##..##....', '.#....#....', '.#..#####..', '.##.#.#.##.', '..####...#.', '....#....#.', '....##..##.', '.....####..', '...........'],
 };
 
-export function iconCanvas(name, color = '#fff') {
+export function iconCanvas(name, color = '#efe7d6') {
   const rows = I[name];
   const c = document.createElement('canvas');
   c.width = 11; c.height = 11; c.className = 'ico';

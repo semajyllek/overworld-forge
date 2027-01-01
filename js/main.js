@@ -113,7 +113,7 @@ function draw() {
     if (S.zoom >= 0.9) vctx.drawImage(lblSmall, -S.ox * z, -S.oy * z, world.w * z, world.h * z);
   }
   // map frame
-  vctx.strokeStyle = '#fff'; vctx.lineWidth = 2 * dpr;
+  vctx.strokeStyle = '#efe7d6'; vctx.lineWidth = 2 * dpr;
   vctx.strokeRect(-S.ox * z - dpr, -S.oy * z - dpr, world.w * z + 2 * dpr, world.h * z + 2 * dpr);
 
   // grid
@@ -136,9 +136,9 @@ function drawOverlay(z, dpr) {
     vctx.beginPath();
     drag.pts.forEach(([x, y], i) => { const [sx, sy] = toS(x, y); i ? vctx.lineTo(sx, sy) : vctx.moveTo(sx, sy); });
     vctx.closePath();
-    vctx.fillStyle = 'rgba(255,229,0,.18)'; vctx.fill();
-    vctx.setLineDash([6 * dpr, 4 * dpr]); vctx.lineWidth = 2 * dpr; vctx.strokeStyle = '#000'; vctx.stroke();
-    vctx.lineDashOffset = 5 * dpr; vctx.strokeStyle = '#ffe500'; vctx.stroke();
+    vctx.fillStyle = 'rgba(243,196,94,.18)'; vctx.fill();
+    vctx.setLineDash([6 * dpr, 4 * dpr]); vctx.lineWidth = 2 * dpr; vctx.strokeStyle = '#17141f'; vctx.stroke();
+    vctx.lineDashOffset = 5 * dpr; vctx.strokeStyle = '#f3c45e'; vctx.stroke();
     vctx.setLineDash([]); vctx.lineDashOffset = 0;
   }
   if (!cursor.in) return;
@@ -147,18 +147,18 @@ function drawOverlay(z, dpr) {
   if (t === 'brush' || t === 'erase' || t === 'naturalize') {
     const r = S.brush / 2 * z;
     vctx.beginPath(); vctx.arc(cx, cy, Math.max(2, r), 0, Math.PI * 2);
-    vctx.lineWidth = 3 * dpr; vctx.strokeStyle = '#000'; vctx.stroke();
-    vctx.lineWidth = 1.5 * dpr; vctx.strokeStyle = t === 'erase' ? '#ff4a4a' : t === 'naturalize' ? '#7ff' : '#ffe500'; vctx.stroke();
+    vctx.lineWidth = 3 * dpr; vctx.strokeStyle = '#17141f'; vctx.stroke();
+    vctx.lineWidth = 1.5 * dpr; vctx.strokeStyle = t === 'erase' ? '#ef7b6c' : t === 'naturalize' ? '#86d0bf' : '#f3c45e'; vctx.stroke();
   } else if (t === 'pixel' || t === 'pick') {
     const px = Math.floor(cursor.x), py = Math.floor(cursor.y);
     const [sx, sy] = toS(px, py);
-    vctx.lineWidth = 2 * dpr; vctx.strokeStyle = '#000'; vctx.strokeRect(sx - 1, sy - 1, z + 2, z + 2);
-    vctx.strokeStyle = '#fff'; vctx.lineWidth = 1 * dpr; vctx.strokeRect(sx, sy, z, z);
+    vctx.lineWidth = 2 * dpr; vctx.strokeStyle = '#17141f'; vctx.strokeRect(sx - 1, sy - 1, z + 2, z + 2);
+    vctx.strokeStyle = '#efe7d6'; vctx.lineWidth = 1 * dpr; vctx.strokeRect(sx, sy, z, z);
   } else if (t === 'stamp' && !(drag && drag.kind === 'move')) {
     const hit = objectAt(cursor.x, cursor.y);
     if (hit) {
       const b = spriteBounds(hit); const [sx, sy] = toS(b.x0, b.y0);
-      vctx.lineWidth = 2 * dpr; vctx.strokeStyle = '#ffe500'; vctx.strokeRect(sx, sy, (b.x1 - b.x0) * z, (b.y1 - b.y0) * z);
+      vctx.lineWidth = 2 * dpr; vctx.strokeStyle = '#f3c45e'; vctx.strokeRect(sx, sy, (b.x1 - b.x0) * z, (b.y1 - b.y0) * z);
     } else {
       const s = SPRITES[S.stamp], c = spriteCanvas(S.stamp);
       const ox = Math.floor(cursor.x) - s.ax, oy = Math.floor(cursor.y) + Math.floor(s.h / 2) - s.ay;
@@ -168,7 +168,7 @@ function drawOverlay(z, dpr) {
       vctx.globalAlpha = 1;
     }
   } else if (t === 'lasso' && !drag) {
-    vctx.beginPath(); vctx.arc(cx, cy, 4 * dpr, 0, Math.PI * 2); vctx.fillStyle = '#ffe500'; vctx.fill();
+    vctx.beginPath(); vctx.arc(cx, cy, 4 * dpr, 0, Math.PI * 2); vctx.fillStyle = '#f3c45e'; vctx.fill();
   }
 }
 
@@ -184,9 +184,9 @@ function drawMini() {
   mctx.drawImage(miniBase, 0, 0);
   const s = mini.width / world.w;
   const vw = view.clientWidth / S.zoom, vh = view.clientHeight / S.zoom;
-  mctx.lineWidth = 2; mctx.strokeStyle = '#000';
+  mctx.lineWidth = 2; mctx.strokeStyle = '#17141f';
   mctx.strokeRect(S.ox * s + 1, S.oy * s + 1, vw * s, vh * s);
-  mctx.strokeStyle = '#ffe500';
+  mctx.strokeStyle = '#f3c45e';
   mctx.strokeRect(S.ox * s, S.oy * s, vw * s, vh * s);
 }
 
@@ -707,7 +707,7 @@ window.addEventListener('keydown', e => {
   if (KEYS[k]) { setTool(KEYS[k]); return; }
   if (k === 'g') { toggleGrid(); return; }
   if (k === '0') { fit(); return; }
-  if (k === '1') { const r = view.getBoundingClientRect(); S.zoom = 1.5; zoomAt(r.width / 2, r.height / 2, -1); return; }
+  if (k === '1') { const r = view.getBoundingClientRect(), sx = r.width / 2, sy = r.height / 2, mx = S.ox + sx / S.zoom, my = S.oy + sy / S.zoom; S.zoom = 1; S.ox = mx - sx; S.oy = my - sy; updZoom(); kick(); return; }
   if (k === '[') { setBrush(S.brush - (S.brush > 16 ? 4 : 1)); return; }
   if (k === ']') { setBrush(S.brush + (S.brush >= 16 ? 4 : 1)); return; }
   if (k === 'r' && S.mode === 'forge') { forge(); return; }
@@ -794,7 +794,18 @@ $('#helpClose').onclick = () => { $('#help').hidden = true; };
 $('#help').addEventListener('click', e => { if (e.target.id === 'help') $('#help').hidden = true; });
 $('#pixColor').oninput = e => setPix(rgb(e.target.value));
 $$('#eraseSeg button').forEach(b => b.onclick = () => { S.erase = b.dataset.erase; $$('#eraseSeg button').forEach(x => x.classList.toggle('on', x === b)); });
-$$('#sizeSeg button').forEach(b => b.onclick = () => { S.size = b.dataset.size.split('x').map(Number); $$('#sizeSeg button').forEach(x => x.classList.toggle('on', x === b)); });
+$$('#sizeSeg button').forEach(b => b.onclick = () => { S.size = b.dataset.size.split('x').map(Number); $$('#sizeSeg button').forEach(x => x.classList.toggle('on', x === b)); $('#sizePeek').textContent = b.textContent; });
+
+// expandable sections remember how you left them
+function wireSections() {
+  const KEY = 'overworld-forge:sections';
+  let st = {}; try { st = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { /* ignore */ }
+  for (const d of $$('details.sect, details.sub')) {
+    const k = d.dataset.key; if (!k) continue;
+    if (k in st) d.open = st[k];
+    d.addEventListener('toggle', () => { st[k] = d.open; try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* ignore */ } });
+  }
+}
 
 // sliders with live readout
 for (const id of ['sLand', 'sMtn', 'sRiv', 'sFeat', 'sCold', 'sBrush']) {
@@ -934,7 +945,7 @@ function readHash(explicit) {
   $('#seed').value = q.get('seed');
   if (ARCHETYPES[q.get('arch')]) { S.arch = q.get('arch'); $$('.arch').forEach(x => x.classList.toggle('on', x.dataset.arch === S.arch)); }
   const sz = Object.entries(SIZE_KEYS).find(([, v]) => v === q.get('size'));
-  if (sz) { S.size = sz[0].split('x').map(Number); $$('#sizeSeg button').forEach(x => x.classList.toggle('on', x.dataset.size === sz[0])); }
+  if (sz) { S.size = sz[0].split('x').map(Number); $$('#sizeSeg button').forEach(x => x.classList.toggle('on', x.dataset.size === sz[0])); $('#sizePeek').textContent = q.get('size'); }
   if (THEME_NAMES.includes(q.get('theme'))) { S.theme = q.get('theme'); pal = compileTheme(S.theme); }
   for (const [k, id] of [['land', 'sLand'], ['mtn', 'sMtn'], ['riv', 'sRiv'], ['feat', 'sFeat'], ['frost', 'sCold']]) {
     if (q.has(k)) { $('#' + id).value = q.get(k); $('#' + id).dispatchEvent(new Event('input')); }
@@ -1051,7 +1062,8 @@ function buildFeatures() {
   const cats = {};
   for (const k of SPRITE_KEYS) (cats[SPRITE_META[k].cat] ||= []).push(k);
   for (const cat in cats) {
-    const h = document.createElement('h3'); h.textContent = cat; box.appendChild(h);
+    const sub = document.createElement('details'); sub.className = 'sub'; sub.open = true; sub.dataset.key = 'feat-' + cat;
+    const h = document.createElement('summary'); h.textContent = cat; sub.appendChild(h); box.appendChild(sub);
     const g = document.createElement('div'); g.className = 'fgrid';
     for (const k of cats[cat]) {
       const b = document.createElement('button'); b.className = 'feat' + (SPRITE_META[k].water ? '' : ' land'); b.dataset.k = k; b.title = SPRITE_META[k].name;
@@ -1062,7 +1074,7 @@ function buildFeatures() {
       b.onclick = () => { S.stamp = k; $$('.feat').forEach(x => x.classList.toggle('on', x === b)); };
       g.appendChild(b);
     }
-    box.appendChild(g);
+    sub.appendChild(g);
   }
   $$('.feat').forEach(x => x.classList.toggle('on', x.dataset.k === S.stamp));
 }
@@ -1111,7 +1123,7 @@ function drawLogo() {
 function boot() {
   drawLogo();
   $$('[data-ico]').forEach(el => { const i = el.tagName === 'I' ? el : el.querySelector('i'); i.innerHTML = ''; i.appendChild(iconCanvas(el.dataset.ico)); });
-  buildArchs(); buildSwatches(); buildFeatures();
+  buildArchs(); buildSwatches(); buildFeatures(); wireSections();
   setBrush(S.brush); setPix(S.pix); updHistBtns();
   $('#seed').value = randomSeedWord();
   let restored = false;

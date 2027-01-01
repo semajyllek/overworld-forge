@@ -298,6 +298,7 @@ function dab(mx, my, alt) {
     });
     dropOrphans();
     world.labels = world.labels.filter(l => {
+      if ((l.size || 1) < 2 && S.zoom < 0.9 && l.obj == null) return true; // hidden at this zoom: leave it alone
       const b = labelBounds(l);
       const nx = Math.max(b.x0, Math.min(mx, b.x1)), ny = Math.max(b.y0, Math.min(my, b.y1));
       const hit = Math.hypot(nx - mx, ny - my) <= r;

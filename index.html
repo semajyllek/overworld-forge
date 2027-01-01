@@ -59,7 +59,7 @@
   <section id="stage">
     <canvas id="view"></canvas>
     <div id="busy" hidden><span>FORGING WORLD</span></div>
-    <canvas id="minimap" title="Click or drag to navigate"></canvas>
+    <canvas id="minimap" title="Click or drag to navigate" hidden></canvas>
     <div id="toast" hidden></div>
     <input id="lblEdit" type="text" spellcheck="false" autocomplete="off" maxlength="32" hidden>
   </section>
@@ -183,6 +183,7 @@
       <summary><h2>View</h2></summary>
       <label class="check"><input type="checkbox" id="cLabels" checked><span>Show labels</span></label>
       <label class="check"><input type="checkbox" id="cCliffs" checked><span>Cliff edges</span></label>
+      <label class="check" title="M"><input type="checkbox" id="cMini"><span>Minimap</span></label>
     </details>
   </aside>
 </main>
@@ -212,6 +213,7 @@
           <tr><td><kbd>Space</kbd>+drag</td><td>Pan</td></tr>
           <tr><td><kbd>0</kbd> / <kbd>1</kbd></td><td>Fit / 100%</td></tr>
           <tr><td><kbd>G</kbd></td><td>16px tile grid</td></tr>
+          <tr><td><kbd>M</kbd></td><td>Minimap</td></tr>
         </table>
       </div>
       <div>

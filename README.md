@@ -35,6 +35,7 @@ python3 -m http.server 8765
 | P / I | Pixel pencil and eyedropper. Right-click restores the generated art |
 | T | Labels: click to write, click a label to edit, drag to move, right-click to delete |
 | G, 0, [ ] | Grid, fit to view, brush size |
+| M | Minimap (off by default; appears only when zoomed in) |
 | ? | Shortcut help |
 | Ctrl/⌘+Z | Undo. Add Shift to redo |
 

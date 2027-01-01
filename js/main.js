@@ -188,6 +188,9 @@ function drawMini() {
   mctx.strokeRect(S.ox * s + 1, S.oy * s + 1, vw * s, vh * s);
   mctx.strokeStyle = '#f3c45e';
   mctx.strokeRect(S.ox * s, S.oy * s, vw * s, vh * s);
+  // only shown when switched on, and only once part of the map is off-screen
+  const whole = S.ox <= 0.5 && S.oy <= 0.5 && S.ox + vw >= world.w - 0.5 && S.oy + vh >= world.h - 0.5;
+  mini.hidden = !S.minimap || whole;
 }
 
 // ------------------------------------------------------------------ view
@@ -706,6 +709,7 @@ window.addEventListener('keydown', e => {
   if (e.code === 'Space') { if (!spaceDown) { spaceDown = true; view.style.cursor = 'grab'; kick(); } e.preventDefault(); return; }
   if (KEYS[k]) { setTool(KEYS[k]); return; }
   if (k === 'g') { toggleGrid(); return; }
+  if (k === 'm') { setMinimap(!S.minimap); toast(S.minimap ? 'Minimap on' : 'Minimap off'); return; }
   if (k === '0') { fit(); return; }
   if (k === '1') { const r = view.getBoundingClientRect(), sx = r.width / 2, sy = r.height / 2, mx = S.ox + sx / S.zoom, my = S.oy + sy / S.zoom; S.zoom = 1; S.ox = mx - sx; S.oy = my - sy; updZoom(); kick(); return; }
   if (k === '[') { setBrush(S.brush - (S.brush > 16 ? 4 : 1)); return; }
@@ -774,6 +778,15 @@ $('#redoBtn').onclick = () => history.swap(history.redo, history.undo);
 $('#sBrush').oninput = e => setBrush(+e.target.value);
 $('#cOrganic').onchange = e => S.organic = e.target.checked;
 $('#cCliffs').onchange = e => { S.cliffs = e.target.checked; fullRender(); };
+// minimap: off by default, remembered
+S.minimap = localStorage.getItem('overworld-forge:minimap') === '1';
+$('#cMini').checked = S.minimap;
+function setMinimap(on) {
+  S.minimap = on; $('#cMini').checked = on;
+  try { localStorage.setItem('overworld-forge:minimap', on ? '1' : '0'); } catch (e) { /* ignore */ }
+  kick();
+}
+$('#cMini').onchange = e => setMinimap(e.target.checked);
 $('#cLabels').onchange = e => { S.labels = e.target.checked; kick(); };
 $$('#lblStyleSeg button, #lblSizeSeg button').forEach(b => b.addEventListener('mousedown', e => { if (editing) e.preventDefault(); }));
 $$('#lblStyleSeg button').forEach(b => b.onclick = () => { S.lblStyle = b.dataset.style; syncLabelSegs(); if (editing) lblEdit.focus(); });

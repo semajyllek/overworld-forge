@@ -593,6 +593,12 @@ function drawRivers(world, rivers, seed) {
 // ------------------------------------------------------------------
 // 9. Features
 // ------------------------------------------------------------------
+const CASTLE_STYLES = ['castle', 'schloss', 'festung', 'hillburg', 'wasserburg', 'ordensburg'];
+const TOWN_STYLES = ['town', 'fachwerk', 'walled', 'market'];
+function pickBy(px, py, seed, list) {
+  let h = Math.imul(px ^ (py << 16) ^ seed, 0x9e3779b1); h ^= h >>> 15; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13;
+  return list[(h >>> 0) % list.length];
+}
 function placeFeatures(world, cw, ch, landC, info, riverPix, rnd, seed, opts) {
   const W = world.w, H = world.h;
   const { comps, lab, dCoast, dSea } = info;
@@ -669,10 +675,9 @@ function placeFeatures(world, cw, ch, landC, info, riverPix, rnd, seed, opts) {
       if (castles >= nCastle) break;
       if (!farFrom(c, settlements, 90 * Math.max(0.7, scale))) continue;
       const [px, py] = cellToPx(c);
-      // German castle styles, picked from position (no RNG draw, so seeds stay stable)
-      const CASTLES = ['castle', 'schloss', 'festung', 'hillburg'];
-      let hk = Math.imul(px ^ (py << 16) ^ seed, 0x9e3779b1); hk ^= hk >>> 15; hk = Math.imul(hk, 0x85ebca6b); hk ^= hk >>> 13;
-      const kind = CASTLES[(hk >>> 0) % CASTLES.length];
+      // German castle styles, picked from position (no RNG draw, so seeds stay stable);
+      // the biggest continent's first castle is the imperial capital
+      const kind = ci === 0 && castles === 0 ? 'kaiserburg' : pickBy(px, py, seed, CASTLE_STYLES);
       if (put(kind, px, py) || (kind !== 'castle' && put('castle', px, py))) { settlements.push(placed[placed.length - 1]); castles++; }
     }
     // towns
@@ -685,6 +690,8 @@ function placeFeatures(world, cw, ch, landC, info, riverPix, rnd, seed, opts) {
       let type = gg === G.SNOW ? 'igloo' : (rnd() < 0.3 ? 'village' : 'town');
       if (ci === 0 && towns === 0 && gg !== G.SNOW) type = 'city';
       const [px, py] = cellToPx(c);
+      if (type === 'town') type = pickBy(px, py, seed + 11, TOWN_STYLES);
+      else if (type === 'village' && pickBy(px, py, seed + 23, [0, 0, 0, 1])) type = 'abbey';
       if (put(type, px, py)) {
         const o = placed[placed.length - 1];
         settlements.push(o); towns++;
@@ -897,7 +904,7 @@ export function autoBiome(world, opts = {}) {
 // Naming: continents, seas, settlements and dungeons get labels in a
 // per-world invented language, placed so they never overlap sprites.
 // ------------------------------------------------------------------
-const NAMED = { castle: 'castle', schloss: 'castle', festung: 'castle', hillburg: 'castle', city: 'town', town: 'town', village: 'town', igloo: 'town', tower: 'dungeon', shrine: 'dungeon', pyramid: 'dungeon', volcano: 'dungeon', portal: 'dungeon', ruins: 'dungeon', cave: 'dungeon' };
+const NAMED = { castle: 'castle', schloss: 'castle', festung: 'castle', hillburg: 'castle', kaiserburg: 'castle', wasserburg: 'castle', ordensburg: 'castle', fachwerk: 'town', walled: 'town', market: 'town', abbey: 'town', city: 'town', town: 'town', village: 'town', igloo: 'town', tower: 'dungeon', shrine: 'dungeon', pyramid: 'dungeon', volcano: 'dungeon', portal: 'dungeon', ruins: 'dungeon', cave: 'dungeon' };
 export function nameWorld(world, seed, opts = {}) {
   const W = world.w, H = world.h;
   const namer = makeNamer(seed);

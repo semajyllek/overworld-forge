@@ -200,8 +200,12 @@ function fit() {
   const z = Math.min((vw - 40) / world.w, (vh - 40) / world.h);
   S.zoom = z;
   S.ox = (world.w - vw / z) / 2; S.oy = (world.h - vh / z) / 2;
+  S.fitKey = fitKey();
   updZoom(); kick();
 }
+// the view stays centred through window resizes until you pan or zoom yourself
+function fitKey() { return S.zoom + ',' + S.ox + ',' + S.oy + ',' + (world && world.w); }
+function refitIfFitted() { if (world && (!S.fitKey || S.fitKey === fitKey())) fit(); }
 function zoomAt(sx, sy, dir) {
   const mx = S.ox + sx / S.zoom, my = S.oy + sy / S.zoom;
   let z;
@@ -719,7 +723,10 @@ window.addEventListener('keydown', e => {
   if (k === '-') { const r = view.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, -1); }
 });
 window.addEventListener('keyup', e => { if (e.code === 'Space') { spaceDown = false; view.style.cursor = cursorFor(); kick(); } });
-window.addEventListener('resize', () => kick());
+window.addEventListener('resize', () => { refitIfFitted(); kick(); });
+if (window.ResizeObserver) new ResizeObserver(() => refitIfFitted()).observe(document.getElementById('stage'));
+document.fonts?.ready.then(() => refitIfFitted());
+window.addEventListener('load', () => refitIfFitted());
 
 // ------------------------------------------------------------------ UI wiring
 function cursorFor() { const t = activeTool(); return t === 'pan' ? 'grab' : t === 'stamp' ? 'copy' : 'crosshair'; }

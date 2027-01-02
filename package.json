@@ -1,1 +1,16 @@
-{ "name": "overworld-forge", "private": true, "type": "module" }
+{
+  "name": "overworld-forge",
+  "private": true,
+  "type": "module",
+  "description": "16-bit JRPG world map generator and editor; build maps from JSON recipes",
+  "bin": {
+    "overworld-forge": "tools/forge.mjs"
+  },
+  "scripts": {
+    "forge": "node tools/forge.mjs",
+    "example": "node tools/forge.mjs examples/two-kingdoms.json -o two-kingdoms.png"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

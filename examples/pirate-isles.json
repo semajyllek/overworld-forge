@@ -1,0 +1,19 @@
+{
+  "title": "Pirate Isles",
+  "size": "M",
+  "seed": "SALT-AND-RUM",
+  "archetype": "archipelago",
+  "climate": { "cold": 0.2, "mountains": 0.2 },
+  "regions": [
+    { "cover": "jungle", "density": 0.8, "shape": "rect", "at": [0.5, 0.6], "size": [1, 0.5] }
+  ],
+  "places": [
+    { "type": "walled", "name": "Port Royale", "at": "center" },
+    { "type": "port", "at": { "near": "Port Royale", "dir": "s", "dist": 0.03 } },
+    { "type": "ship", "name": false, "at": { "near": "Port Royale", "dir": "s", "dist": 0.08 } },
+    { "type": "whirlpool", "at": "se" },
+    { "type": "lighthouse", "name": "Skull Light", "at": "nw" },
+    { "type": "volcano", "name": "Mount Cinder", "at": "ne" }
+  ],
+  "seas": [ { "name": "Sea of Salt", "at": "sw" } ]
+}

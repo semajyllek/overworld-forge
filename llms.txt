@@ -1,0 +1,12 @@
+# Overworld Forge
+
+> A browser app and Node command-line tool for 16-bit-JRPG-style world maps. LLMs build maps
+> from a user's description by writing a JSON "recipe" (continents, regions, mountain ranges,
+> rivers, named places, labels), rendering it with `node tools/forge.mjs recipe.json -o map.png`,
+> and reading the JSON report it prints.
+
+- [AGENTS.md](AGENTS.md): the recipe format, vocabulary, workflow and tips. Start here.
+- [examples/two-kingdoms.json](examples/two-kingdoms.json): a fully specified hand-shaped world
+- [examples/pirate-isles.json](examples/pirate-isles.json): a procedural archipelago with named places
+- [js/recipe.js](js/recipe.js): `buildFromRecipe`, `describeWorld`, `vocabulary`
+- [Live app](https://semajyllek.github.io/overworld-forge/): File → Open map… accepts recipes

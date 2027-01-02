@@ -854,7 +854,16 @@ $('#fileMenu').addEventListener('click', e => {
 $('#fileIn').onchange = async (e) => {
   const f = e.target.files[0]; if (!f) return;
   try {
-    const { world: w, data } = deserialize(await f.text());
+    const text = await f.text();
+    let w, data;
+    const json = JSON.parse(text);
+    if (json.format === 'overworld-forge') ({ world: w, data } = deserialize(text));
+    else {   // a map recipe (see AGENTS.md)
+      const { buildFromRecipe } = await import('./recipe.js');
+      const r = buildFromRecipe(json);
+      w = r.world; data = { theme: r.theme };
+      if (r.warnings.length) console.warn('Recipe warnings:\n' + r.warnings.join('\n'));
+    }
     if (data.theme && THEME_NAMES.includes(data.theme)) { S.theme = data.theme; themeSel.value = S.theme; pal = compileTheme(S.theme); }
     history.reset(); setWorld(w); fit(); toast('Opened ' + f.name);
   } catch (err) { toast('Could not open: ' + err.message); }

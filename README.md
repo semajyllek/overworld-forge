@@ -47,6 +47,20 @@ python3 -m http.server 8765
 
 **Share a world.** The address bar always holds the seed and settings. **Copy world link** gives you a URL that regenerates the same world (hand edits aren't included; use **File → Save** for those).
 
+## Maps from a description (for LLMs and scripts)
+
+Describe a map as a JSON **recipe**: continents, regions, mountain ranges, rivers, named castles
+and towns, seas and labels. The forge fills in everything else:
+
+```sh
+node tools/forge.mjs examples/two-kingdoms.json -o map.png --save map.json
+```
+
+It prints a JSON report with any warnings and a description of the result: landmasses, biomes,
+and every place with its position. An LLM can check that report against the brief and adjust.
+Recipes also open directly in the app (File → Open map…) for finishing by hand.
+[AGENTS.md](AGENTS.md) is the full guide for agents, and [llms.txt](llms.txt) points to it.
+
 ## Architecture
 
 - `js/world.js`: per-pixel class layers (ground and cover), sparse feature stamps, a pixel-override layer, and save/load.

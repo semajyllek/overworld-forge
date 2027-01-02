@@ -602,7 +602,7 @@ function pickBy(px, py, seed, list) {
 function placeFeatures(world, cw, ch, landC, info, riverPix, rnd, seed, opts) {
   const W = world.w, H = world.h;
   const { comps, lab, dCoast, dSea } = info;
-  const placed = [];
+  const placed = world.objects.slice();   // respect anything already on the map (recipe places)
   const scale = Math.min(cw, ch) / 300;
   const dens = opts.features ?? 1;
   if (dens <= 0) return;
@@ -650,7 +650,7 @@ function placeFeatures(world, cw, ch, landC, info, riverPix, rnd, seed, opts) {
     }
   }
 
-  const settlements = [];
+  const settlements = world.objects.filter(o => NAMED[o.type] === 'castle' || NAMED[o.type] === 'town');
   const big = comps.filter(c => c.size > 40 * scale * scale).sort((a, b) => b.size - a.size);
   big.forEach((cp, ci) => {
     // candidate cells
@@ -848,6 +848,7 @@ export function generateWorld(W, H, opts = {}) {
   const riverPix = drawRivers(world, info.rivers, seed);
   placeFeatures(world, cw, ch, land, info, riverPix, rnd, seed, opts);
   if (opts.names !== false && (opts.features ?? 1) > 0) nameWorld(world, seed);
+  if (opts.returnRivers) world.riverPix = riverPix;
   world.meta.genMs = performance.now() - t0;
   return world;
 }
@@ -876,6 +877,28 @@ function addLakes(world, cw, ch, land, info, rnd, seed, opts) {
   }
 }
 
+// Scatter settlements/dungeons/sea features onto an existing (possibly hand-edited) world,
+// reading terrain from its pixels and keeping the objects already there.
+export function populate(world, opts = {}) {
+  const W = world.w, H = world.h;
+  const seed = opts.seed >>> 0 || (world.seed + 13);
+  const rnd = mulberry32(seed);
+  const cw = Math.ceil(W / CS), ch = Math.ceil(H / CS), N = cw * ch;
+  const land = new Uint8Array(N);
+  for (let cy = 0; cy < ch; cy++) for (let cx = 0; cx < cw; cx++) {
+    let n = 0, t = 0;
+    for (let y = cy * CS; y < Math.min(H, cy * CS + CS); y++) for (let x = cx * CS; x < Math.min(W, cx * CS + CS); x++) { t++; if (world.ground[y * W + x] !== G.WATER) n++; }
+    land[cy * cw + cx] = n * 2 >= t ? 1 : 0;
+  }
+  const info = decorate(cw, ch, land, new Float32Array(N), seed, rnd, { ...opts, arch: opts.arch || 'classic' });
+  for (let c = 0; c < N; c++) {   // use the real terrain, not the one decorate imagined
+    const i = Math.min(H - 1, ((c / cw) | 0) * CS + 2) * W + Math.min(W - 1, (c % cw) * CS + 2);
+    info.gr[c] = world.ground[i]; info.cv[c] = world.cover[i];
+  }
+  placeFeatures(world, cw, ch, land, info, opts.riverPix || [], rnd, seed, opts);
+  return world;
+}
+
 // Decorate a user-drawn land mask with biomes, mountains, rivers (+ optional features)
 export function autoBiome(world, opts = {}) {
   const W = world.w, H = world.h;
@@ -892,6 +915,7 @@ export function autoBiome(world, opts = {}) {
   const info = decorate(cw, ch, land, elev0, seed, rnd, { ...opts, arch: opts.arch || 'classic' });
   upsample(world, cw, ch, land, info, seed, true);
   const riverPix = opts.rivers === 0 ? [] : drawRivers(world, info.rivers, seed);
+  if (opts.returnRivers) world.riverPix = riverPix;
   if (opts.features) {
     world.objects = [];
     placeFeatures(world, cw, ch, land, info, riverPix, rnd, seed, opts);
@@ -924,6 +948,8 @@ export function nameWorld(world, seed, opts = {}) {
     return null;
   };
   const scale = Math.min(W, H) / 1152;
+  const fixed = opts.fixed || new Map();   // object id -> name (null = leave unnamed)
+  for (const p of opts.pre || []) tryPlace(p.text, p.size || 1, p.style || 'white', p.cands, p.obj);
 
   // continents & seas from a coarse land grid
   const cs = 8, cw = Math.ceil(W / cs), ch = Math.ceil(H / cs);
@@ -931,7 +957,7 @@ export function nameWorld(world, seed, opts = {}) {
   for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) land[y * cw + x] = world.ground[Math.min(H - 1, y * cs + 4) * W + Math.min(W - 1, x * cs + 4)] !== G.WATER ? 1 : 0;
   const { comps } = components(land, cw, ch, 1);
   const big = comps.filter(c => c.size * cs * cs > 26000 * scale * scale).sort((a, b) => b.size - a.size).slice(0, 7);
-  for (const c of big) {
+  for (const c of opts.lands === false ? [] : big) {
     const text = namer.land().toUpperCase();
 
     // candidates: centroid, then a spiral of nearby land cells
@@ -951,19 +977,23 @@ export function nameWorld(world, seed, opts = {}) {
   seaCells.sort((a, b) => seaScore(b) - seaScore(a));
   const seas = [];
   for (const i of seaCells) {
-    if (seas.length >= 3) break;
+    if (seas.length >= 3 || opts.seas === false) break;
     const x = (i % cw + 0.5) * cs, y = (((i / cw) | 0) + 0.5) * cs;
     if (seas.some(([sx, sy]) => Math.hypot(sx - x, sy - y) < Math.min(W, H) * 0.35)) continue;
     if (tryPlace(namer.sea().toUpperCase(), 1, 'sea', [[x, y], [x, y - 20], [x, y + 20]])) seas.push([x, y]);
   }
   // settlements first (most important), then dungeons
-  const order = world.objects.filter(o => NAMED[o.type]).sort((a, b) => (NAMED[a.type] === 'dungeon') - (NAMED[b.type] === 'dungeon'));
+  const order = world.objects.filter(o => NAMED[o.type] || fixed.has(o.id)).sort((a, b) => (fixed.has(b.id) - fixed.has(a.id)) || ((NAMED[a.type] === 'dungeon') - (NAMED[b.type] === 'dungeon')));
   let caveN = 0;
   for (const o of order) {
-    const kind = NAMED[o.type];
-    if (o.type === 'cave' || o.type === 'ruins') continue;
-    if (kind === 'dungeon' && (caveN++ % 3) === 2) continue;
-    const text = kind === 'castle' ? namer.castle() : kind === 'town' ? namer.town() : namer.dungeon(o.type);
+    const kind = NAMED[o.type] || 'dungeon';
+    if (fixed.has(o.id)) {
+      if (fixed.get(o.id) == null) continue;
+    } else {
+      if (o.type === 'cave' || o.type === 'ruins') continue;
+      if (kind === 'dungeon' && (caveN++ % 3) === 2) continue;
+    }
+    const text = fixed.has(o.id) ? fixed.get(o.id) : kind === 'castle' ? namer.castle() : kind === 'town' ? namer.town() : namer.dungeon(o.type);
     const sp = SPRITES[o.type], tw = textWidth(text);
     const cx = o.x, top = o.y - sp.ay, mid = top + sp.h / 2;
     tryPlace(text, 1, kind === 'dungeon' ? 'red' : 'white', [

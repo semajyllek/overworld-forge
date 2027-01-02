@@ -1,0 +1,41 @@
+{
+  "title": "Two Kingdoms",
+  "size": "M",
+  "seed": "TWO-KINGDOMS",
+  "theme": "classic",
+  "continents": [
+    { "name": "Aldenmark", "shape": "ellipse", "at": [0.34, 0.5], "size": [0.42, 0.62], "rotate": -12 },
+    { "name": "Varsland", "shape": "polygon", "points": [[0.62, 0.22], [0.86, 0.18], [0.92, 0.45], [0.84, 0.78], [0.66, 0.72], [0.6, 0.45]] },
+    { "name": "Frosthold", "at": [0.5, 0.08], "size": [0.2, 0.09] },
+    { "carve": true, "at": [0.36, 0.52], "size": [0.1, 0.12] }
+  ],
+  "islands": { "count": 8, "size": 0.025, "area": { "shape": "rect", "at": [0.5, 0.92], "size": [0.9, 0.14] } },
+  "climate": { "mountains": 0.15, "rivers": 0.6 },
+  "regions": [
+    { "ground": "sand", "shape": "ellipse", "at": [0.8, 0.62], "size": [0.2, 0.22] },
+    { "ground": "snow", "at": "Frosthold", "size": [0.3, 0.15] },
+    { "ground": "swamp", "cover": "deadwood", "density": 0.5, "at": [0.22, 0.75], "size": [0.12, 0.12] },
+    { "cover": "forest", "density": 0.7, "at": [0.44, 0.3], "size": [0.14, 0.14] }
+  ],
+  "mountains": [
+    { "points": [[0.2, 0.25], [0.16, 0.5], [0.22, 0.68]], "width": 0.06, "snowcaps": true },
+    { "points": [[0.7, 0.28], [0.82, 0.32]], "width": 0.045, "kind": "crags" }
+  ],
+  "rivers": [
+    { "points": [[0.2, 0.42], [0.3, 0.47], [0.33, 0.52]] },
+    { "points": [[0.76, 0.35], [0.72, 0.5], [0.64, 0.6], [0.58, 0.62]] }
+  ],
+  "places": [
+    { "type": "kaiserburg", "name": "Aldenburg", "at": [0.42, 0.44] },
+    { "type": "walled", "name": "Thornwick", "at": { "near": "Aldenburg", "dir": "south", "dist": 0.12 } },
+    { "type": "port", "at": { "near": "Thornwick", "dir": "east", "dist": 0.03 } },
+    { "type": "ordensburg", "name": "Varsgard", "at": [0.76, 0.42] },
+    { "type": "pyramid", "name": "Tomb of Sand", "at": [0.8, 0.64] },
+    { "type": "igloo", "name": "Kaltdorf", "at": "Frosthold" },
+    { "type": "cave", "name": "Wyrm Hollow", "at": [0.17, 0.45] },
+    { "type": "lighthouse", "name": false, "at": [0.6, 0.3] }
+  ],
+  "seas": [ { "name": "Sea of Glass", "at": [0.52, 0.5] }, { "name": "Northern Deep", "at": [0.15, 0.08] } ],
+  "labels": [ { "text": "HERE BE DRAGONS", "at": [0.9, 0.92], "style": "red" } ],
+  "features": 0.7
+}

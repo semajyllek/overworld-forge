@@ -54,6 +54,23 @@ class Ctx {
       if (COMPASS[k]) return [COMPASS[k][0] * W, COMPASS[k][1] * H];
       if (this.names.has(p.toLowerCase())) return this.names.get(p.toLowerCase()).slice();
     }
+    if (p && typeof p === 'object' && p.shore_of) {   // the edge of a lake / continent in a direction
+      const [bx, by] = this.pt(p.shore_of, what);
+      const d = OFFSET[normDir(p.dir || 's')] || OFFSET.s;
+      const w = this.world;
+      if (!w) { this.warn(`${what}: shore_of can only be used for places, labels and seas`); return [bx, by]; }
+      const startWater = w.ground[Math.round(by) * w.w + Math.round(bx)] === G.WATER;
+      for (let s = 0; s < this.S; s += 1) {
+        const x = Math.round(bx + d[0] * s), y = Math.round(by + d[1] * s);
+        if (!w.inb(x, y)) break;
+        if ((w.ground[y * w.w + x] === G.WATER) !== startWater) {
+          const back = startWater ? 7 : -7;   // step onto the land side of the shore
+          return [x + d[0] * back, y + d[1] * back];
+        }
+      }
+      this.warn(`${what}: found no shore ${p.dir || 's'} of "${p.shore_of}"`);
+      return [bx, by];
+    }
     if (p && typeof p === 'object' && p.near) {
       const base = this.pt(p.near, what);
       const d = OFFSET[normDir(p.dir || '')] || [0, 0];
@@ -130,6 +147,73 @@ class Ctx {
   }
 }
 const clamp01 = (v) => Math.max(0, Math.min(1, +v));
+const SHAPE_KEYS = ['shape', 'at', 'size', 'rotate', 'points', 'width', 'roughness'];
+const KEYS = {
+  '': ['title', 'description', 'notes', '$schema', 'size', 'seed', 'theme', 'continents', 'islands', 'archetype', 'arch', 'land', 'climate',
+    'regions', 'mountains', 'lakes', 'rivers', 'places', 'features', 'auto_exclude', 'seas', 'labels', 'names', 'auto_names'],
+  continents: [...SHAPE_KEYS, 'name', 'carve'],
+  regions: [...SHAPE_KEYS, 'ground', 'cover', 'density', 'override', 'landmass'],
+  mountains: [...SHAPE_KEYS, 'kind', 'snowcaps', 'foothills'],
+  lakes: [...SHAPE_KEYS, 'name'],
+  rivers: ['points', 'width', 'meander'],
+  places: ['type', 'name', 'at', 'radius'],
+  seas: ['name', 'at', 'size'],
+  labels: ['text', 'at', 'style', 'size'],
+  climate: ['mountains', 'rivers', 'cold', 'autumn', 'lakes'],
+  islands: ['count', 'size', 'area'],
+  auto_names: ['lands', 'seas', 'places'],
+};
+function checkKeys(recipe, warn) {
+  const chk = (obj, allowed, where) => {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return;
+    for (const k of Object.keys(obj)) if (!allowed.includes(k)) warn(`${where || 'recipe'}: unknown field "${k}" was ignored (allowed: ${allowed.join(', ')})`);
+  };
+  chk(recipe, KEYS['']);
+  for (const k of ['continents', 'regions', 'mountains', 'lakes', 'rivers', 'places', 'seas', 'labels']) {
+    if (recipe[k] != null && !Array.isArray(recipe[k])) { warn(`${k}: should be a list [ ... ]`); continue; }
+    (recipe[k] || []).forEach((it, i) => chk(it, KEYS[k], `${k}[${i}]`));
+  }
+  for (const k of ['climate', 'auto_names']) chk(recipe[k], KEYS[k], k);
+  if (recipe.islands && typeof recipe.islands === 'object') chk(recipe.islands, KEYS.islands, 'islands');
+}
+// coarse landmass labelling (8px cells), shared by the merge check and describeWorld
+function coarseLand(world) {
+  const W = world.w, H = world.h, cs = 8, cw = Math.ceil(W / cs), ch = Math.ceil(H / cs);
+  const land = new Uint8Array(cw * ch), lab = new Int32Array(cw * ch).fill(-1), sizes = [];
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) land[y * cw + x] = world.ground[Math.min(H - 1, y * cs + 4) * W + Math.min(W - 1, x * cs + 4)] !== G.WATER ? 1 : 0;
+  for (let s = 0; s < cw * ch; s++) {
+    if (!land[s] || lab[s] >= 0) continue;
+    const q = [s]; lab[s] = sizes.length;
+    for (let h = 0; h < q.length; h++) {
+      const c = q[h], x = c % cw, y = (c / cw) | 0;
+      for (const n of [x > 0 ? c - 1 : -1, x < cw - 1 ? c + 1 : -1, y > 0 ? c - cw : -1, y < ch - 1 ? c + cw : -1]) if (n >= 0 && land[n] && lab[n] < 0) { lab[n] = lab[s]; q.push(n); }
+    }
+    sizes.push(q.length);
+  }
+  const at = (x, y) => lab[Math.max(0, Math.min(ch - 1, (y / cs) | 0)) * cw + Math.max(0, Math.min(cw - 1, (x / cs) | 0))];
+  return { cs, cw, ch, land, lab, sizes, at };
+}
+// full-resolution flood fill of the land (or water) body containing (x,y); searches nearby if needed
+function floodBody(world, x, y, wantLand) {
+  const W = world.w, H = world.h;
+  const is = (i) => (world.ground[i] !== G.WATER) === wantLand;
+  let start = -1;
+  for (let r = 0; r < 40 && start < 0; r += 2) for (let a = 0; a < 6.283 && start < 0; a += r ? 0.4 : 7) {
+    const px = Math.round(x + Math.cos(a) * r), py = Math.round(y + Math.sin(a) * r);
+    if (world.inb(px, py) && is(py * W + px)) start = py * W + px;
+  }
+  if (start < 0) return null;
+  const m = new Uint8Array(W * H), q = new Int32Array(W * H);
+  let h = 0, t = 0; q[t++] = start; m[start] = 1;
+  while (h < t) {
+    const c = q[h++], cx = c % W;
+    if (cx > 0 && !m[c - 1] && is(c - 1)) { m[c - 1] = 1; q[t++] = c - 1; }
+    if (cx < W - 1 && !m[c + 1] && is(c + 1)) { m[c + 1] = 1; q[t++] = c + 1; }
+    if (c >= W && !m[c - W] && is(c - W)) { m[c - W] = 1; q[t++] = c - W; }
+    if (c < W * (H - 1) && !m[c + W] && is(c + W)) { m[c + W] = 1; q[t++] = c + W; }
+  }
+  return m;
+}
 function bboxOf(P, pad) {
   let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
   for (const [x, y] of P) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); }
@@ -153,7 +237,8 @@ export function buildFromRecipe(recipe) {
   const t0 = (typeof performance !== 'undefined' ? performance : Date).now();
   const warnings = [];
   const warn = (m) => warnings.push(m);
-  if (!recipe || typeof recipe !== 'object') throw new Error('Recipe must be a JSON object');
+  if (!recipe || typeof recipe !== 'object' || Array.isArray(recipe)) throw new Error('Recipe must be a JSON object');
+  checkKeys(recipe, warn);
 
   // ---- size, seed ----
   let [W, H] = SIZES.M;
@@ -217,6 +302,18 @@ export function buildFromRecipe(recipe) {
   }
   const riverPix = (world.riverPix || []).slice();
   delete world.riverPix;
+  cx.world = world;
+  {   // named continents that touch become one landmass: say so
+    const cl = coarseLand(world), seen = new Map();
+    for (const ci of contInfo) {
+      if (!ci.spec.name) continue;
+      let m = cl.at(ci.centre[0], ci.centre[1]);
+      for (let r = 8; m < 0 && r < cx.S * 0.15; r += 8) for (let a = 0; a < 6.283 && m < 0; a += 0.5) m = cl.at(ci.centre[0] + Math.cos(a) * r, ci.centre[1] + Math.sin(a) * r);
+      if (m < 0) { warn(`continents (${ci.spec.name}): its centre ended up in water (carved or too thin); its name label may land elsewhere`); continue; }
+      if (seen.has(m)) warn(`continents: "${ci.spec.name}" touches "${seen.get(m)}" and they became one landmass; leave a gap (about 0.04) if they should be separate`);
+      else seen.set(m, ci.spec.name);
+    }
+  }
 
   // ---- 2. terrain edits ----
   (recipe.regions || []).forEach((sp, k) => {
@@ -224,7 +321,7 @@ export function buildFromRecipe(recipe) {
     const g = lookup(GROUND_KEYS, sp.ground, what + '.ground', warn);
     const c = lookup(COVER_KEYS, sp.cover, what + '.cover', warn);
     const dens = Math.max(0, Math.min(1, sp.density ?? 1));
-    cx.each(sp, what, 0.4, 0, (i, d, x, y) => {
+    const apply = (i, d, x, y) => {
       if (world.ground[i] === G.WATER && g !== G.WATER) return;   // regions never make land
       if (g != null) {
         world.ground[i] = g;
@@ -243,7 +340,13 @@ export function buildFromRecipe(recipe) {
         if (dens >= 1 || fbm(x / 16, y / 16, seed + 31 * k, 3) < 0.5 + (dens - 0.5) * 0.42) world.cover[i] = c;
         else if (isTree(c) && isTree(world.cover[i])) world.cover[i] = C.NONE;   // thin existing woods to match
       }
-    }, 200 + k);
+    };
+    if (sp.landmass) {   // the whole landmass that contains this point / continent
+      const [lx, ly] = cx.pt(sp.landmass, what + '.landmass');
+      const m = floodBody(world, lx, ly, true);
+      if (!m) { warn(`${what}: no land at "${sp.landmass}"`); return; }
+      for (let i = 0; i < W * H; i++) if (m[i]) apply(i, 1, i % W, (i / W) | 0);
+    } else cx.each(sp, what, 0.4, 0, apply, 200 + k);
   });
 
   (recipe.mountains || []).forEach((sp, k) => {
@@ -260,10 +363,13 @@ export function buildFromRecipe(recipe) {
     }, 300 + k);
   });
 
+  const lakeInfo = [];
   (recipe.lakes || []).forEach((sp, k) => {
-    cx.each({ size: 0.08, ...sp }, `lakes[${k}]`, 0.35, 0, (i) => { world.ground[i] = G.WATER; world.cover[i] = C.NONE; }, 400 + k);
+    const s = cx.each({ size: 0.08, ...sp }, `lakes[${k}]`, 0.35, 0, (i) => { world.ground[i] = G.WATER; world.cover[i] = C.NONE; }, 400 + k);
+    if (s) { lakeInfo.push({ name: sp.name || null, centre: s.centre }); if (sp.name) cx.names.set(String(sp.name).toLowerCase(), s.centre); }
   });
 
+  const riverReport = [];
   (recipe.rivers || []).forEach((sp, k) => {
     const what = `rivers[${k}]`;
     const P = cx.pts(sp.points, what);
@@ -271,11 +377,14 @@ export function buildFromRecipe(recipe) {
     const pix = drawRiver(world, P, sp, seed + 500 + k);
     if (!pix.reached) warn(`${what}: does not reach the sea or a lake; it ends on dry land`);
     riverPix.push(pix.pts);
+    const e = pix.pts[pix.pts.length - 1];
+    riverReport.push({ river: k, reaches_water: pix.reached, mouth: e ? [+(e[0] / W).toFixed(3), +(e[1] / H).toFixed(3)] : null });
   });
 
   // ---- 3. places the recipe asks for ----
   const fixed = new Map();
   const placeReport = [];
+  const requested = new Map();   // object id -> asked-for position
   const placedNow = world.objects;   // empty at this point
   (recipe.places || []).forEach((p, k) => {
     const what = `places[${k}]${p.name ? ' (' + p.name + ')' : ''}`;
@@ -286,6 +395,7 @@ export function buildFromRecipe(recipe) {
     if (!spot) { warn(`${what}: no room for a ${type} near ${fmt(want, W, H)}`); placeReport.push({ type, name: p.name ?? null, placed: false }); return; }
     if (!SPRITE_META[type].water && type !== 'cave') clearAround(world, type, spot[0], spot[1], seed);
     const o = world.addObject(type, spot[0], spot[1]);
+    requested.set(o.id, [want[0] / W, want[1] / H]);
     if (p.name) { fixed.set(o.id, String(p.name)); cx.names.set(String(p.name).toLowerCase(), [o.x, o.y]); }
     else if (p.name === false || p.name === null) fixed.set(o.id, null);
     const moved = Math.hypot(spot[0] - want[0], spot[1] - want[1]) / cx.S;
@@ -295,12 +405,25 @@ export function buildFromRecipe(recipe) {
 
   // ---- 4. fill in the rest ----
   const dens = recipe.features ?? 1;
-  if (dens > 0) populate(world, { seed: seed + 13, features: dens, riverPix, ...climate });
+  if (dens > 0) {
+    const firstAuto = world.nextId;
+    populate(world, { seed: seed + 13, features: dens, riverPix, ...climate });
+    // don't let the generator add rivals to one-of-a-kind places the recipe asked for
+    const ONE_OFF = ['kaiserburg', 'pyramid', 'volcano', 'portal', 'airship'];
+    const asked = new Set(placeReport.filter(p => p.placed).map(p => p.type));
+    const excl = new Set([...ONE_OFF.filter(t => asked.has(t)), ...(recipe.auto_exclude || []).map(t => String(t).toLowerCase())]);
+    for (const t of excl) if (!SPRITES[t]) warn(`auto_exclude: unknown type "${t}"`);
+    if (excl.size) world.objects = world.objects.filter(o => {
+      if (o.id < firstAuto || !excl.has(o.type)) return true;
+      if (o.type === 'kaiserburg' && !excl.has('castle')) { o.type = 'castle'; return true; }   // still a castle, just not the capital
+      return false;
+    });
+  }
 
   // ---- 5. names ----
   const an = recipe.auto_names ?? {};
   const autoNames = recipe.names !== false;
-  if (autoNames || fixed.size || recipe.labels || continents.some(c => c.name) || recipe.seas) {
+  if (autoNames || fixed.size || recipe.labels || continents.some(c => c.name) || recipe.seas || lakeInfo.some(l => l.name)) {
     if (an.places === false || !autoNames) for (const o of world.objects) if (!fixed.has(o.id)) fixed.set(o.id, null);
     const pre = [];
     // candidate label centres spiralling out from (x0,y0); with land = true/false the whole
@@ -328,6 +451,10 @@ export function buildFromRecipe(recipe) {
       pre.push({ text, size: 2, style: 'gold', cands: [...spiral(ci.centre[0], ci.centre[1], true, text, 2), ...spiral(ci.centre[0], ci.centre[1], true, text, 1)] });
       cx.names.set(String(ci.spec.name).toLowerCase(), ci.centre);
     }
+    for (const l of lakeInfo) if (l.name) {
+      const text = String(l.name).toUpperCase();
+      pre.push({ text, size: 1, style: 'sea', cands: spiral(l.centre[0], l.centre[1], false, text, 1, 120) });
+    }
     for (const [k, s] of (recipe.seas || []).entries()) {
       if (!s.name) continue;
       const [x, y] = cx.pt(s.at ?? 'center', `seas[${k}]`);
@@ -351,8 +478,11 @@ export function buildFromRecipe(recipe) {
   }
 
   world.meta.recipe = recipe;
+  world.meta.requested = requested;
+  world.meta.seedText = recipe.seed != null ? String(recipe.seed) : null;
+  world.meta.lakes = lakeInfo;
   world.meta.genMs = (typeof performance !== 'undefined' ? performance : Date).now() - t0;
-  return { world, theme: recipe.theme || 'classic', warnings, places: placeReport };
+  return { world, theme: recipe.theme || 'classic', warnings, places: placeReport, rivers: riverReport };
 }
 
 const fmt = ([x, y], W, H) => `[${(x / W).toFixed(2)}, ${(y / H).toFixed(2)}]`;
@@ -457,6 +587,11 @@ function drawRiver(world, P, sp, seed) {
         if (world.ground[i] !== G.WATER) mine.add(i);
         world.ground[i] = G.WATER; world.cover[i] = C.NONE;
       }
+      const vr = rr + 4;   // a valley: no peaks right on the banks
+      for (let oy = -vr; oy <= vr; oy++) for (let ox = -vr; ox <= vr; ox++) {
+        const xx = Math.round(px + ox), yy = Math.round(py + oy);
+        if (world.inb(xx, yy) && isPeak(world.cover[yy * W + xx])) world.cover[yy * W + xx] = C.HILLS;
+      }
     }
     out.push([x0, y0, wdt]);
   }
@@ -476,24 +611,17 @@ export function describeWorld(world) {
   for (const g of GROUND_INFO) if (g.id !== G.WATER && gc[g.id]) ground[g.key] = pct(gc[g.id], landN);
   for (const c of COVER_INFO) if (c.id !== C.NONE && cc[c.id]) cover[c.key] = pct(cc[c.id], landN);
   // landmasses on a coarse grid
-  const cs = 8, cw = Math.ceil(W / cs), ch = Math.ceil(H / cs);
-  const lab = new Int32Array(cw * ch).fill(-1), land = new Uint8Array(cw * ch);
-  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) land[y * cw + x] = world.ground[Math.min(H - 1, y * cs + 4) * W + Math.min(W - 1, x * cs + 4)] !== G.WATER ? 1 : 0;
-  const masses = [];
-  for (let s = 0; s < cw * ch; s++) {
-    if (!land[s] || lab[s] >= 0) continue;
-    const q = [s]; lab[s] = masses.length;
-    let sx = 0, sy = 0, x0 = cw, y0 = ch, x1 = 0, y1 = 0;
-    for (let h = 0; h < q.length; h++) {
-      const c = q[h], x = c % cw, y = (c / cw) | 0;
-      sx += x; sy += y; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
-      for (const n of [x > 0 ? c - 1 : -1, x < cw - 1 ? c + 1 : -1, y > 0 ? c - cw : -1, y < ch - 1 ? c + cw : -1]) if (n >= 0 && land[n] && lab[n] < 0) { lab[n] = lab[s]; q.push(n); }
-    }
-    masses.push({ cells: q.length, cx: (sx / q.length + 0.5) / cw, cy: (sy / q.length + 0.5) / ch, bbox: [x0 / cw, y0 / ch, (x1 + 1) / cw, (y1 + 1) / ch].map(v => +v.toFixed(2)) });
+  const CL = coarseLand(world), { cs, cw, ch, lab } = CL;
+  const masses = CL.sizes.map(n => ({ cells: n, sx: 0, sy: 0, x0: cw, y0: ch, x1: 0, y1: 0 }));
+  for (let c = 0; c < cw * ch; c++) {
+    const m = lab[c]; if (m < 0) continue;
+    const x = c % cw, y = (c / cw) | 0, M = masses[m];
+    M.sx += x; M.sy += y; M.x0 = Math.min(M.x0, x); M.y0 = Math.min(M.y0, y); M.x1 = Math.max(M.x1, x); M.y1 = Math.max(M.y1, y);
   }
+  for (const M of masses) { M.cx = (M.sx / M.cells + 0.5) / cw; M.cy = (M.sy / M.cells + 0.5) / ch; M.bbox = [M.x0 / cw, M.y0 / ch, (M.x1 + 1) / cw, (M.y1 + 1) / ch].map(v => +v.toFixed(2)); }
   const totalCells = cw * ch;
   const big = masses.filter(m => m.cells / totalCells > 0.004).sort((a, b) => b.cells - a.cells);
-  const massAt = (x, y) => lab[Math.max(0, Math.min(ch - 1, (y / cs) | 0)) * cw + Math.max(0, Math.min(cw - 1, (x / cs) | 0))];
+  const massAt = CL.at;
   const massName = new Map();   // a big gold label names the landmass most of it sits on
   for (const l of world.labels) if (l.style === 'gold' && l.obj == null) {
     const b = labelBounds(l), votes = new Map();
@@ -508,17 +636,38 @@ export function describeWorld(world) {
   }));
   const smallIslands = masses.length - big.length;
   const labelOf = new Map(world.labels.filter(l => l.obj != null).map(l => [l.obj, l.text]));
-  const places = world.objects.map(o => ({
+  const massOf = (o) => {
+    const s = SPRITES[o.type], votes = new Map();   // the landmass under most of the sprite
+    for (let dy = 0; dy < 3; dy++) for (let dx = -1; dx <= 1; dx++) { const m = massAt(o.x + dx * s.w / 3, o.y - 1 - dy * s.h / 3); if (m >= 0) votes.set(m, (votes.get(m) || 0) + 1); }
+    const m = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? -1;
+    const b = big.indexOf(masses[m]);
+    return b >= 0 ? (landmasses[b].name || 'landmass #' + (b + 1)) : m >= 0 ? 'small island' : null;
+  };
+  const info = (o) => ({
     type: o.type, name: labelOf.get(o.id) || null, at: [+(o.x / W).toFixed(3), +(o.y / H).toFixed(3)], where: compass(o.x / W, o.y / H),
-    on: GROUND_INFO[world.ground[Math.min(H - 1, o.y + 2) * W + o.x]]?.key,
-    landmass: (() => { const m = lab[Math.min(ch - 1, (o.y / cs) | 0) * cw + Math.min(cw - 1, (o.x / cs) | 0)]; const b = big.indexOf(masses[m]); return b >= 0 ? (landmasses[b].name || 'landmass #' + (b + 1)) : m >= 0 ? 'small island' : null; })(),
-  }));
+    on: GROUND_INFO[world.ground[Math.max(0, o.y - 2) * W + o.x]]?.key, landmass: massOf(o),
+  });
+  const req = world.meta.requested || new Map();
+  const requested = world.objects.filter(o => req.has(o.id)).map(o => {
+    const r = info(o), a = req.get(o.id);
+    r.asked = [+a[0].toFixed(3), +a[1].toFixed(3)];
+    r.moved = +(Math.hypot((a[0] - o.x / W) * W, (a[1] - o.y / H) * H) / Math.min(W, H)).toFixed(3);
+    return r;
+  });
+  const autoObjs = world.objects.filter(o => !req.has(o.id));
+  const counts = {};
+  for (const o of autoObjs) counts[o.type] = (counts[o.type] || 0) + 1;
+  const autoNamed = autoObjs.filter(o => labelOf.has(o.id)).map(info);
   const freeLabels = world.labels.filter(l => l.obj == null).map(l => ({ text: l.text, style: l.style, size: l.size, at: [+(l.x / W).toFixed(3), +(l.y / H).toFixed(3)] }));
+  const lakes = (world.meta.lakes || []).map(l => ({ name: l.name, centre: [+(l.centre[0] / W).toFixed(3), +(l.centre[1] / H).toFixed(3)] }));
   return {
-    size: [W, H], seed: world.seed,
+    size: [W, H], seed: world.meta.seedText ?? world.seed,
     land_share: pct(landN, N), landmasses, small_islands: smallIslands,
     ground_share_of_land: ground, cover_share_of_land: cover,
-    places, labels: freeLabels,
+    ...(lakes.length ? { lakes } : {}),
+    ...(req.size ? { requested_places: requested } : {}),
+    auto_places: { counts, named: autoNamed },
+    labels: freeLabels,
   };
 }
 

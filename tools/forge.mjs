@@ -5,6 +5,7 @@
 //   node tools/forge.mjs --describe map.json        summarise a saved map (from the app or --save)
 //   node tools/forge.mjs --vocab                    list sizes, terrain, place types, label styles
 //   node tools/forge.mjs -                          read the recipe from stdin
+//   --image-only  skip the map description in the report (e.g. for --crop runs)   --theme classic|ruin|dusk
 //
 // Prints a JSON report (warnings, what was placed, a description of the result) to stdout.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -19,10 +20,10 @@ const flag = (name) => { const i = args.indexOf(name); if (i < 0) return undefin
 const has = (name) => { const i = args.indexOf(name); if (i < 0) return false; args.splice(i, 1); return true; };
 
 if (has('--help') || has('-h') || !process.argv[2]) {
-  console.log(readFileSync(new URL(import.meta.url), 'utf8').split("\n").slice(1, 9).map(l => l.replace(/^\/\/ ?/, '')).join('\n'));
+  console.log(readFileSync(new URL(import.meta.url), 'utf8').split("\n").slice(1, 10).map(l => l.replace(/^\/\/ ?/, '')).join('\n'));
   process.exit(0);
 }
-if (has('--vocab')) { console.log(JSON.stringify(vocabulary(), null, 1)); process.exit(0); }
+if (has('--vocab')) { const v = vocabulary(); console.log('{\n' + Object.entries(v).map(([k, x]) => ` "${k}": ${JSON.stringify(x)}`).join(',\n') + '\n}'); process.exit(0); }
 
 const describePath = flag('--describe');
 const out = flag('-o') ?? flag('--out');
@@ -31,6 +32,7 @@ const scale = Math.max(1, Math.min(8, +(flag('--scale') ?? 1) | 0));
 const crop = flag('--crop');
 const themeArg = flag('--theme');
 const quiet = has('--quiet');
+const imageOnly = has('--image-only');   // print just warnings + image info (handy with --crop)
 
 let world, theme = 'classic', report = {};
 if (describePath) {
@@ -44,7 +46,8 @@ if (describePath) {
   catch (e) { console.error('forge: could not read recipe: ' + e.message); process.exit(2); }
   const r = buildFromRecipe(recipe);
   world = r.world; theme = r.theme;
-  report = { warnings: r.warnings, requested_places: r.places, ms: Math.round(world.meta.genMs) };
+  const unplaced = r.places.filter(p => !p.placed);
+  report = { warnings: r.warnings, ...(unplaced.length ? { unplaced } : {}), ...(r.rivers.length ? { rivers: r.rivers } : {}), ms: Math.round(world.meta.genMs) };
 }
 if (themeArg) theme = themeArg;
 if (!THEME_NAMES.includes(theme)) { report.warnings = [...(report.warnings || []), `theme: unknown "${theme}" (known: ${THEME_NAMES.join(', ')})`]; theme = 'classic'; }
@@ -70,5 +73,15 @@ if (out) {
   report.image = { file: out, size: [ow, oh], crop: crop ? [x0, y0, x1, y1] : undefined };
 }
 if (save) report.saved = save;
-report.map = describeWorld(world);
-if (!quiet) console.log(JSON.stringify(report, null, 1));
+if (!imageOnly) report.map = describeWorld(world);
+// compact JSON: one object per line at the leaf level, number arrays inline
+function compact(v, ind = '') {
+  if (Array.isArray(v) && v.every(x => typeof x !== 'object' || x === null)) return JSON.stringify(v);
+  if (v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every(x => typeof x !== 'object' || x === null || (Array.isArray(x) && x.every(y => typeof y !== 'object')))) {
+    const one = JSON.stringify(v); if (one.length < 160) return one;
+  }
+  if (Array.isArray(v)) return v.length ? '[\n' + v.map(x => ind + ' ' + compact(x, ind + ' ')).join(',\n') + '\n' + ind + ']' : '[]';
+  if (v && typeof v === 'object') return '{\n' + Object.entries(v).filter(([, x]) => x !== undefined).map(([k, x]) => ind + ' ' + JSON.stringify(k) + ': ' + compact(x, ind + ' ')).join(',\n') + '\n' + ind + '}';
+  return JSON.stringify(v);
+}
+if (!quiet) console.log(compact(report));

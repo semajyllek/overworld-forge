@@ -7,6 +7,7 @@
 
 - [AGENTS.md](AGENTS.md): the recipe format, vocabulary, workflow and tips. Start here.
 - [examples/two-kingdoms.json](examples/two-kingdoms.json): a fully specified hand-shaped world
+- [examples/nordheim-sudmark.json](examples/nordheim-sudmark.json): a recipe written from a one-paragraph brief
 - [examples/pirate-isles.json](examples/pirate-isles.json): a procedural archipelago with named places
 - [js/recipe.js](js/recipe.js): `buildFromRecipe`, `describeWorld`, `vocabulary`
 - [Live app](https://semajyllek.github.io/overworld-forge/): File → Open map… accepts recipes
